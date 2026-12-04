@@ -41,6 +41,10 @@ HOME_URL="https://github.com/madhav-sharma-co/XlinOS"
 EOF
 # Drop firmware this laptop class cannot use (GPU/datacentre), to keep the image small.
 for d in amdgpu radeon nvidia netronome mellanox liquidio qed bnx2x cxgb4 mrvl; do rm -rf "${R:?}/usr/lib/firmware/$d"; done
+# The archiso hook asks for dm_snapshot (persistent-overlay feature); Xlin does not build device-mapper. Use a copy without it.
+mkdir -p "$R/etc/initcpio/install"
+sed '/dm.snapshot/d' "$R/usr/lib/initcpio/install/archiso" >"$R/etc/initcpio/install/archiso"
+grep -q add_runscript "$R/etc/initcpio/install/archiso"
 arch-chroot "$R" /bin/bash -euxc "
 depmod -a $rel
 ln -sf ../usr/share/zoneinfo/UTC /etc/localtime
