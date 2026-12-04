@@ -1,0 +1,15 @@
+[Unit]
+Description=XlinOS live image self-test (only with xlinos.selftest on the kernel command line)
+ConditionKernelCommandLine=xlinos.selftest
+After=multi-user.target getty@tty1.service
+Wants=multi-user.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/xlinos-selftest
+StandardOutput=journal+console
+StandardError=journal+console
+TimeoutStartSec=300
+
+[Install]
+WantedBy=multi-user.target

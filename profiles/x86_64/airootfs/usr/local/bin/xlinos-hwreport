@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Collect what the Xlin kernel found on this machine, to decide which drivers/firmware are missing.
+# Usage: xlinos-hwreport [DIR]   (default DIR: /root). Writes DIR/xlinos-hwreport-<date>.txt
+set -u
+dir=${1:-/root}; mkdir -p "$dir"
+f="$dir/xlinos-hwreport-$(date +%Y%m%d-%H%M%S).txt"
+sec() { printf '\n===== %s =====\n' "$*"; }
+run() { sec "$*"; "$@" 2>&1; }
+{
+	sec "XlinOS hardware report"; date -u; uname -a
+	for k in sys_vendor product_name product_version bios_version bios_date; do printf '%s: %s\n' "$k" "$(cat /sys/class/dmi/id/$k 2>/dev/null)"; done
+	run lscpu
+	run lspci -nnk
+	run lsusb
+	sec "network devices"; ip -br link; rfkill list 2>&1; iwctl device list 2>&1 | cat
+	sec "bluetooth"; bluetoothctl list 2>&1 | head; ls /sys/class/bluetooth 2>&1
+	sec "audio"; cat /proc/asound/cards 2>&1; aplay -l 2>&1; cat /proc/asound/devices 2>&1 | head -30
+	sec "input devices"; cat /proc/bus/input/devices
+	sec "backlight"; ls /sys/class/backlight 2>&1; brightnessctl -l 2>&1 | head -20
+	sec "power"; for p in /sys/class/power_supply/*; do [ -e "$p" ] && { echo "$p"; cat "$p/uevent"; }; done; cat /sys/power/mem_sleep /sys/power/state 2>&1
+	sec "thermal and sensors"; sensors 2>&1 | head -40
+	sec "storage"; lsblk -o NAME,SIZE,TYPE,FSTYPE,LABEL,MODEL 2>&1; nvme list 2>&1 | head
+	sec "graphics"; ls /dev/dri 2>&1; ls /sys/class/drm 2>&1
+	sec "secure boot / firmware"; ls /sys/firmware/efi 2>&1 | head -3; od -An -tx1 /sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c 2>&1 | head -2
+	sec "loaded modules"; lsmod
+	sec "firmware load problems"; dmesg | grep -i -E 'firmware|failed to load|direct firmware|microcode' | head -80
+	sec "kernel warnings and errors"; dmesg --level=emerg,alert,crit,err,warn | head -200
+	sec "failed units"; systemctl --failed --no-pager 2>&1
+	sec "full dmesg"; dmesg
+} >"$f" 2>&1
+echo "Hardware report written to: $f"

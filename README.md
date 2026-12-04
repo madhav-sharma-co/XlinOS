@@ -9,7 +9,9 @@ SPDX-License-Identifier: CC-BY-4.0
 
 The first engineering target is a reproducible **x86_64 UEFI virtual-machine image** that boots the Xlin kernel into a minimal, maintainable userspace. The initial milestone is a reliable serial-console system; a graphical desktop is a later milestone.
 
-> **Development status: architecture and repository bootstrap.** This repository is newly initialized. No XlinOS image, installer, desktop, or end-to-end boot integration is available yet. The Xlin kernel currently documents a successful QEMU + OVMF boot to a serial shell using its own minimal test initramfs. That is a kernel test, not an XlinOS boot.
+> **Development status: first live test image in progress.** `docs/LIVE-ISO.md` describes the terminal-only live ISO for the Dell Latitude 7390 test. It is CI-built from a pinned Xlin kernel, not validated on real hardware and not a release.
+>
+> **Earlier status: architecture and repository bootstrap.** This repository is newly initialized. No XlinOS image, installer, desktop, or end-to-end boot integration is available yet. The Xlin kernel currently documents a successful QEMU + OVMF boot to a serial shell using its own minimal test initramfs. That is a kernel test, not an XlinOS boot.
 
 ## Relationship to Xlin
 
