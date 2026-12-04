@@ -5,7 +5,7 @@ set -u
 fail=0
 ok()  { echo "XLINOS-SELFTEST: PASS $*"; }
 bad() { echo "XLINOS-SELFTEST: FAIL $*"; fail=$((fail + 1)); }
-chk() { local name=$1; shift; if "$@" >/dev/null 2>&1; then ok "$name"; else bad "$name"; fi; }
+chk() { local name=$1; shift; if timeout 30 "$@" >/dev/null 2>&1; then ok "$name"; else bad "$name"; fi; }
 
 rel=$(ls /usr/lib/modules | head -n1)
 [ "$(uname -r)" = "$rel" ] && ok "kernel release $(uname -r) matches installed modules" || bad "kernel $(uname -r) != modules $rel"
@@ -17,7 +17,7 @@ for b in iwctl bluetoothctl lspci lsusb dmidecode iw nvme brightnessctl xlinos-h
 chk "iwlwifi firmware present" bash -c 'ls /usr/lib/firmware/iwlwifi-* >/dev/null'
 chk "ath10k firmware present" bash -c 'ls /usr/lib/firmware/ath10k/QCA6174 >/dev/null'
 chk "regulatory.db present" bash -c 'ls /usr/lib/firmware/regulatory.db*'
-for m in iwlwifi iwlmvm ath10k_pci btusb snd_hda_intel snd_hda_codec_realtek dell_laptop dell_wmi hid_multitouch i2c_hid_acpi video; do chk "module $m resolves" modprobe -n "$m"; done
+for m in iwlwifi iwlmvm ath10k_pci btusb snd_hda_intel snd_hda_codec_alc269 dell_laptop dell_wmi hid_multitouch i2c_hid_acpi video; do chk "module $m resolves" modprobe -n "$m"; done
 sig=$(modinfo -F signer iwlwifi 2>/dev/null); [ -n "$sig" ] && ok "modules are signed ($sig)" || bad "iwlwifi has no module signature"
 chk "module load: loop" modprobe loop
 chk "hardware report runs" bash -c 'xlinos-hwreport /tmp | grep -q written'
