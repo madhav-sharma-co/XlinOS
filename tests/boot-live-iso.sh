@@ -11,7 +11,7 @@ vars=$(ls /usr/share/OVMF/OVMF_VARS_4M.fd /usr/share/OVMF/OVMF_VARS.fd 2>/dev/nu
 cp "$vars" "$log.vars"
 accel=tcg; [ -w /dev/kvm ] && accel=kvm
 echo "QEMU acceleration: $accel"
-timeout 1500 qemu-system-x86_64 -machine q35,accel=$accel -cpu max -smp 2 -m 3072 \
+timeout 600 qemu-system-x86_64 -machine q35,accel=$accel -cpu max -smp 2 -m 3072 \
 	-drive if=pflash,format=raw,readonly=on,file="$code" -drive if=pflash,format=raw,file="$log.vars" \
 	-drive file="$iso",media=cdrom,readonly=on -display none -serial file:"$log" -no-reboot
 echo "QEMU exit status: $?"

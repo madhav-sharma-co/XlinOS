@@ -73,11 +73,15 @@ make_iso() { # name extra-kernel-options
 	printf 'default xlinos.conf\ntimeout 5\nconsole-mode keep\neditor yes\n' | mcopy -i "$esp" - ::/loader/loader.conf
 	printf 'title   XlinOS live (Xlin %s)\nlinux   /vmlinuz-xlin\ninitrd  /intel-ucode.img\ninitrd  /initramfs-xlinos.img\noptions %s\n' "$rel" "$opts" | mcopy -i "$esp" - ::/loader/entries/xlinos.conf
 	printf 'title   XlinOS live (Xlin %s), nomodeset\nlinux   /vmlinuz-xlin\ninitrd  /intel-ucode.img\ninitrd  /initramfs-xlinos.img\noptions %s nomodeset\n' "$rel" "$opts" | mcopy -i "$esp" - ::/loader/entries/xlinos-nomodeset.conf
+	# UEFI boots from the El Torito image (CD/DVD, VMs) or from the GPT ESP partition (USB stick, dd).
+	mkdir -p "$W/iso/boot"; cp "$esp" "$W/iso/boot/efiboot.img"
 	xorriso -as mkisofs -iso-level 3 -full-iso9660-filenames -joliet -joliet-long -rational-rock \
 		-volid XLINOS -publisher "Axion Co." -appid "XlinOS live" -preparer "scripts/build-live-iso.sh" \
 		-appended_part_as_gpt -append_partition 2 C12A7328-F81F-11D2-BA4B-00A0C93EC93B "$esp" \
-		-e --interval:appended_partition_2:all:: -no-emul-boot -isohybrid-gpt-basdat \
+		-eltorito-catalog /boot/boot.cat -eltorito-platform efi -eltorito-boot /boot/efiboot.img -no-emul-boot \
+		-isohybrid-gpt-basdat \
 		-output "$OUT/$name.iso" "$W/iso"
+	rm -f "$W/iso/boot/efiboot.img"
 }
 echo "== ISO images"
 make_iso xlinos-live-x86_64 ""
