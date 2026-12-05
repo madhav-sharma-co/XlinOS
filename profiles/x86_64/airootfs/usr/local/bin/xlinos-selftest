@@ -13,7 +13,7 @@ case $(uname -r) in *-xlin) ok "running an Xlin kernel" ;; *) bad "not an Xlin k
 chk "booted via archiso label" grep -q archisolabel= /proc/cmdline
 [ "$(findmnt -no FSTYPE /)" = overlay ] && ok "root is an overlay on the squashfs" || bad "root is $(findmnt -no FSTYPE /)"
 chk "os-release is XlinOS" grep -q '^ID=xlinos' /etc/os-release
-for b in iwctl bluetoothctl lspci lsusb dmidecode iw nvme brightnessctl xlinos-hwreport alsamixer; do chk "binary $b" command -v "$b"; done
+for b in iwctl bluetoothctl lspci lsusb dmidecode iw nvme brightnessctl xlinos-hwreport alsamixer; do chk "binary $b" bash -c "command -v $b"; done
 chk "iwlwifi firmware present" bash -c 'ls /usr/lib/firmware/iwlwifi-* >/dev/null'
 chk "ath10k firmware present" bash -c 'ls /usr/lib/firmware/ath10k/QCA6174 >/dev/null'
 chk "regulatory.db present" bash -c 'ls /usr/lib/firmware/regulatory.db*'
