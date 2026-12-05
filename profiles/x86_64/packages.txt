@@ -1,0 +1,31 @@
+# Packages installed into the live root file system (Arch Linux repositories). No kernel package:
+# the kernel and its modules come from the pinned Xlin package.
+base
+mkinitcpio
+mkinitcpio-archiso
+intel-ucode
+linux-firmware
+sof-firmware
+wireless-regdb
+iwd
+bluez
+bluez-utils
+alsa-utils
+alsa-ucm-conf
+pciutils
+usbutils
+dmidecode
+ethtool
+iw
+nvme-cli
+smartmontools
+efibootmgr
+acpi
+lm_sensors
+brightnessctl
+parted
+dosfstools
+e2fsprogs
+curl
+nano
+less

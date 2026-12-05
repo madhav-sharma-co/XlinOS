@@ -5,7 +5,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-for file in README.md CONTRIBUTING.md docs/ARCHITECTURE.md docs/ROADMAP.md docs/LICENSING.md profiles/x86_64/README.md packaging/README.md scripts/README.md; do
+for file in README.md CONTRIBUTING.md docs/ARCHITECTURE.md docs/ROADMAP.md docs/LICENSING.md profiles/x86_64/README.md packaging/README.md scripts/README.md docs/LIVE-ISO.md kernel/xlin-pin.env profiles/x86_64/packages.txt scripts/build-live-iso.sh scripts/verify-kernel-package.sh tests/boot-live-iso.sh; do
   if [[ ! -s "$file" ]]; then
     printf 'FAIL: required file missing or empty: %s\n' "$file" >&2
     exit 1

@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Self-test of the live image, run by CI inside QEMU (xlinos.selftest on the kernel command line).
+# It checks what a VM can check. It says nothing about Wi-Fi, Bluetooth, audio or power on real hardware.
+set -u
+fail=0
+ok()  { echo "XLINOS-SELFTEST: PASS $*"; }
+bad() { echo "XLINOS-SELFTEST: FAIL $*"; fail=$((fail + 1)); }
+chk() { local name=$1; shift; if timeout 30 "$@" >/dev/null 2>&1; then ok "$name"; else bad "$name"; fi; }
+
+rel=$(ls /usr/lib/modules | head -n1)
+[ "$(uname -r)" = "$rel" ] && ok "kernel release $(uname -r) matches installed modules" || bad "kernel $(uname -r) != modules $rel"
+case $(uname -r) in *-xlin) ok "running an Xlin kernel" ;; *) bad "not an Xlin kernel" ;; esac
+chk "booted via archiso label" grep -q archisolabel= /proc/cmdline
+[ "$(findmnt -no FSTYPE /)" = overlay ] && ok "root is an overlay on the squashfs" || bad "root is $(findmnt -no FSTYPE /)"
+chk "os-release is XlinOS" grep -q '^ID=xlinos' /etc/os-release
+for b in iwctl bluetoothctl lspci lsusb dmidecode iw nvme brightnessctl xlinos-hwreport alsamixer; do chk "binary $b" bash -c "command -v $b"; done
+chk "iwlwifi firmware present" bash -c 'ls /usr/lib/firmware/iwlwifi-* >/dev/null'
+chk "ath10k firmware present" bash -c 'ls /usr/lib/firmware/ath10k/QCA6174 >/dev/null'
+chk "regulatory.db present" bash -c 'ls /usr/lib/firmware/regulatory.db*'
+for m in iwlwifi iwlmvm ath10k_pci btusb snd_hda_intel snd_hda_codec_alc269 dell_laptop dell_wmi hid_multitouch i2c_hid_acpi video; do chk "module $m resolves" modprobe -n "$m"; done
+sig=$(modinfo -F signer iwlwifi 2>/dev/null); [ -n "$sig" ] && ok "modules are signed ($sig)" || bad "iwlwifi has no module signature"
+chk "module load: loop" modprobe loop
+chk "hardware report runs" bash -c 'xlinos-hwreport /tmp | grep -q written'
+failed=$(systemctl --failed --no-legend --plain | awk '{print $1}')
+if [ -z "$failed" ]; then ok "no failed units"; else bad "failed units: $(echo $failed)"; systemctl status $failed --no-pager 2>&1 | head -40; fi
+echo "XLINOS-SELFTEST: DONE failures=$fail"
+sync
+systemctl poweroff

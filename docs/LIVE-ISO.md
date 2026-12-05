@@ -1,0 +1,37 @@
+<!-- SPDX-FileCopyrightText: 2026 Axion Co. -->
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+
+# XlinOS live test image (Dell Latitude 7390)
+
+A bootable, terminal-only live ISO to test the Xlin kernel on real hardware. **It is a test image, not a release.** It runs from RAM, installs nothing and is never published; CI keeps it as a private artifact.
+
+## What is in it
+
+| Part | Source |
+|---|---|
+| Kernel and modules | Xlin package pinned in `kernel/xlin-pin.env` (exact Xlin commit, verified against the package's own `SHA256SUMS`) |
+| Userspace | Arch Linux packages listed in `profiles/x86_64/packages.txt` (`pacstrap`), including `linux-firmware`, `iwd`, `bluez`, `alsa-utils` |
+| Boot | UEFI, systemd-boot, an archiso-style initramfs, squashfs + overlay root in RAM |
+| Tools | `xlinos-hwreport` (collects what the kernel found), `iwctl`, `bluetoothctl`, `alsamixer`, `brightnessctl`, `acpi` |
+
+No Arch kernel package is installed. The module signing key is different for every Xlin build, so the modules always come from the same package as the kernel.
+
+## What CI proves, and what it does not
+
+CI (`live-iso.yml`) builds the ISO in an Arch container and boots a self-test copy in QEMU + OVMF: systemd-boot, kernel, initramfs, squashfs, overlay root, no failed units, firmware files and signed modules present. The self-test copy differs from the real ISO only by two kernel command-line words (`console=ttyS0`, `xlinos.selftest`).
+
+It does **not** test Wi-Fi, Bluetooth, sound, touchpad, backlight, suspend, battery or graphics: a VM has none of that hardware. Those are tested only on the laptop.
+
+## Running it on the laptop
+
+1. Download the `xlinos-live-iso` artifact of the latest green run of the *Live ISO* workflow; check `sha256sum -c xlinos-live-x86_64.iso.sha256`.
+2. Write it to a USB stick (all data on the stick is lost): `sudo dd if=xlinos-live-x86_64.iso of=/dev/sdX bs=4M status=progress conv=fsync`.
+3. Boot the Latitude from the stick (F12 boot menu). Secure Boot is not supported yet: turn it off for the test. If the screen stays black, use the *nomodeset* entry.
+4. Log in (automatic, as root). Try Wi-Fi, Bluetooth, sound, keyboard/touchpad, backlight keys, battery, lid/suspend.
+5. Run `xlinos-hwreport /path/to/another-usb-mount` (or just `xlinos-hwreport`, then copy `/root/xlinos-hwreport-*.txt`) and send the file back. It tells us which chips you have and which drivers or firmware are missing.
+
+## Limits
+
+- The kernel pin is a CI artifact and expires. Replace it by a published Xlin release when one contains the Latitude 7390 drivers.
+- Root has no password in the live image. Do not connect it to untrusted networks for long.
+- GPU, datacentre and similar firmware is removed from the image to keep it small.

@@ -1,0 +1,58 @@
+name: Live ISO
+
+# Builds the XlinOS live test image on the pinned Xlin kernel and boots it in QEMU + OVMF.
+# The ISO is a private CI artifact for the maintainer's laptop test. It is never published.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  live-iso:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL; df -h /
+      - name: Read the kernel pin
+        run: grep -E '^[A-Z_]+=' kernel/xlin-pin.env >>"$GITHUB_ENV"
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ env.XLIN_ARTIFACT }}
+          path: kernel-download
+          repository: ${{ env.XLIN_REPOSITORY }}
+          run-id: ${{ env.XLIN_RUN_ID }}
+          github-token: ${{ github.token }}
+      - name: Install host tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends zstd qemu-system-x86 ovmf
+      - name: Verify the kernel package against the pin
+        run: scripts/verify-kernel-package.sh kernel-download kernel-verified
+      - name: Build the ISO in an Arch Linux container
+        run: |
+          mkdir -p out
+          docker run --rm --privileged -v "$PWD:/work" -w /work archlinux:latest bash -euxc '
+            pacman -Syu --noconfirm --needed arch-install-scripts squashfs-tools libisoburn mtools dosfstools zstd bc
+            scripts/build-live-iso.sh kernel-verified/pkg out'
+          ls -l out
+      - name: Boot the self-test ISO (UEFI, QEMU)
+        run: tests/boot-live-iso.sh out/xlinos-selftest-x86_64.iso out/boot-serial.log
+      - name: Collect results
+        if: always()
+        run: |
+          mkdir -p result
+          cp -f out/xlinos-live-x86_64.iso out/xlinos-live-x86_64.iso.sha256 out/BUILD-INFO.txt out/package-list.txt result/ 2>/dev/null || true
+          cp -f out/boot-serial.log result/ 2>/dev/null || true
+          { echo '### XlinOS live ISO'; echo '```'; cat out/BUILD-INFO.txt 2>/dev/null; echo '```'; grep XLINOS-SELFTEST out/boot-serial.log 2>/dev/null | sed 's/^.*XLINOS-SELFTEST/XLINOS-SELFTEST/'; } >>"$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: xlinos-live-iso
+          path: result
+          retention-days: 14
