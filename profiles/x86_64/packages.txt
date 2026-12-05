@@ -8,6 +8,7 @@ linux-firmware
 sof-firmware
 wireless-regdb
 iwd
+apparmor
 bluez
 bluez-utils
 alsa-utils

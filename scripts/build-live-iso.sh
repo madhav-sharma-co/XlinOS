@@ -50,7 +50,7 @@ depmod -a $rel
 ln -sf ../usr/share/zoneinfo/UTC /etc/localtime
 echo 'LANG=C.UTF-8' >/etc/locale.conf
 passwd -d root
-systemctl enable iwd.service systemd-networkd.service systemd-resolved.service bluetooth.service xlinos-selftest.service
+systemctl enable iwd.service systemd-networkd.service systemd-resolved.service bluetooth.service apparmor.service xlinos-selftest.service
 mkinitcpio -c /etc/mkinitcpio-xlinos.conf -k $rel -g /boot/initramfs-xlinos.img
 "
 ln -sf /run/systemd/resolve/stub-resolv.conf "$R/etc/resolv.conf"

@@ -13,13 +13,15 @@ case $(uname -r) in *-xlin) ok "running an Xlin kernel" ;; *) bad "not an Xlin k
 chk "booted via archiso label" grep -q archisolabel= /proc/cmdline
 [ "$(findmnt -no FSTYPE /)" = overlay ] && ok "root is an overlay on the squashfs" || bad "root is $(findmnt -no FSTYPE /)"
 chk "os-release is XlinOS" grep -q '^ID=xlinos' /etc/os-release
-for b in iwctl bluetoothctl lspci lsusb dmidecode iw nvme brightnessctl xlinos-hwreport alsamixer; do chk "binary $b" bash -c "command -v $b"; done
+for b in iwctl bluetoothctl lspci lsusb dmidecode iw nvme aa-status brightnessctl xlinos-hwreport alsamixer; do chk "binary $b" bash -c "command -v $b"; done
 chk "iwlwifi firmware present" bash -c 'ls /usr/lib/firmware/iwlwifi-* >/dev/null'
 chk "ath10k firmware present" bash -c 'ls /usr/lib/firmware/ath10k/QCA6174 >/dev/null'
 chk "regulatory.db present" bash -c 'ls /usr/lib/firmware/regulatory.db*'
 for m in iwlwifi iwlmvm ath10k_pci btusb snd_hda_intel snd_hda_codec_alc269 dell_laptop dell_wmi hid_multitouch i2c_hid_acpi video; do chk "module $m resolves" modprobe -n "$m"; done
 sig=$(modinfo -F signer iwlwifi 2>/dev/null); [ -n "$sig" ] && ok "modules are signed ($sig)" || bad "iwlwifi has no module signature"
 chk "module load: loop" modprobe loop
+chk "AppArmor is an active LSM" bash -c 'tr "," "\n" </sys/kernel/security/lsm | grep -qx apparmor'
+chk "THP default is madvise" bash -c 'grep -q "\[madvise\]" /sys/kernel/mm/transparent_hugepage/enabled'
 chk "hardware report runs" bash -c 'xlinos-hwreport /tmp | grep -q written'
 failed=$(systemctl --failed --no-legend --plain | awk '{print $1}')
 if [ -z "$failed" ]; then ok "no failed units"; else bad "failed units: $(echo $failed)"; systemctl status $failed --no-pager 2>&1 | head -40; fi
