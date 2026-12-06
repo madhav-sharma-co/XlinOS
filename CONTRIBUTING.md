@@ -30,4 +30,4 @@ XlinOS is the operating system integration project built around the Xlin kernel.
 
 ## Validation
 
-Run `bash tests/repository-selftest.sh`. More build and boot checks will be added as implementation lands.
+Run `bash tests/repository-selftest.sh` and `bash tests/docs-check.sh`. More build and boot checks will be added as implementation lands. Workflow, coding standards, licensing, versioning and release rules: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md); build and test layers: [docs/BUILD-AND-TESTING.md](docs/BUILD-AND-TESTING.md).

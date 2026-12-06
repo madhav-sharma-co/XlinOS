@@ -1,0 +1,78 @@
+<!--
+SPDX-FileCopyrightText: 2026 Axion Co.
+SPDX-License-Identifier: CC-BY-4.0
+-->
+
+# Development guidelines
+
+Complements [CONTRIBUTING.md](../CONTRIBUTING.md) (project boundaries and engineering expectations), which remains in force. This file adds workflow, licensing, versioning and release rules.
+
+## 1. Workflow
+
+- Work on a topic branch, never on `main`. Branch names: `stage-N/<topic>`, `feat/<topic>`, `fix/<topic>`, `docs/<topic>`.
+- One focused change per pull request. A pull request that touches the kernel pin, the CLI and the ISO at once is split.
+- `main` is protected by convention: nobody pushes to it directly; every change arrives through a reviewed pull request that the maintainer merges. Automation and AI assistants open pull requests but never merge them.
+- No force-push, no history rewriting, no deleting other people's branches. Existing branches and open pull requests are preserved until the maintainer decides.
+- Commits: imperative subject up to about 72 characters, with the reason in the body. Conventional prefixes (`docs:`, `feat:`, `fix:`, `ci:`, `test:`, `chore:`) are used already in this repository history and continue.
+- Every claim of "works" is backed by a command that was run, in a stated environment. If something was not tested, the pull request says so.
+
+## 2. Architecture decisions
+
+Significant choices get a short ADR in `docs/decisions/` (the README and CONTRIBUTING already require this). ADR-0001 is open as PR #9 under the name `docs/ADR-0001-lfs-base-and-xpm.md`; its location and name are the maintainer's call and are not changed here. Statuses: proposed, accepted, superseded.
+
+## 3. Coding standards
+
+**Rust (CLI, from Stage 1).**
+
+- Stable toolchain pinned in `rust-toolchain.toml`; edition 2021 or later.
+- `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` must pass.
+- `#![forbid(unsafe_code)]` in both crates unless a documented, reviewed exception exists (for example a libc call with no safe wrapper).
+- Minimal dependencies: every added crate is justified in the PR, has a compatible licence and an active maintainer; prefer the standard library. No async runtime or HTTP client in the 0.1 CLI.
+- Errors are typed; no `unwrap`/`expect` on data that comes from the system.
+- Public output (human text and JSON) is covered by golden tests.
+
+**Shell.** `bash`, `set -euo pipefail`, quoted expansions, `shellcheck` clean where available, fail with a message on missing prerequisites (as the existing scripts do).
+
+**Documentation.** Markdown, SPDX header, relative links, honest status marks (implemented / proposed / unresolved).
+
+## 4. Testing policy
+
+See [BUILD-AND-TESTING.md](BUILD-AND-TESTING.md). Summary: unit tests with hermetic fixtures, integration tests on a plain Linux runner, boot tests in QEMU + OVMF, hardware tests only by the maintainer on the real laptop and reported as such.
+
+## 5. Licensing
+
+Policy (existing, in [LICENSING.md](LICENSING.md)): documentation is `CC-BY-4.0`; original software is licensed file by file with SPDX identifiers; third-party code keeps its licence; component licences are never replaced by the repository's own.
+
+Stage 0 findings:
+
+- The repository has **no `LICENSE` file** and no `LICENSES/` directory. The maintainer previously chose `GPL-3.0-or-later` for XlinOS scripts, and existing scripts carry that SPDX tag; that choice is not yet written down as repository policy (U1).
+- Rust crates need an SPDX identifier in `Cargo.toml` (`license = ...`) and in each file. Proposed default: `GPL-3.0-or-later`, matching the existing scripts. **Do not merge Rust code before the maintainer confirms this.**
+- Anything derived from pacman (XPM) must remain `GPL-2.0-or-later` with upstream notices intact. GPL-2.0-only and GPL-3.0-or-later cannot be combined in one work, so XPM code and CLI code stay in separate programs and separate files.
+- Kernel-derived files (none in this repository) would stay `GPL-2.0-only`.
+- Each release ships licence texts, notices, a package inventory and an SBOM.
+
+## 6. Versioning
+
+| Thing | Scheme | Now |
+|---|---|---|
+| XlinOS | `MAJOR.MINOR.PATCH` (semantic versioning applied to the OS as a whole: major = incompatible change to documented interfaces) | none released; target `1.0.0` |
+| Xlin kernel | owned by the Xlin repository (`v1.0.0`, release `6.18.64-xlin`) | pinned by commit |
+| `xlin` CLI and `xlin-core` | same version number as the OS in 1.0, pre-1.0 uses `0.x` for the CLI crates (`0.1.0` first) | none |
+| XPM | its own version, upstream version recorded in `NOTICE` | none |
+| Compatibility record | `kernel/xlin-pin.env` (later `kernel/xlin-release.env`) states exactly which Xlin release an XlinOS version builds on | exists, experimental |
+
+Tags are `vMAJOR.MINOR.PATCH`, created by the maintainer on a commit whose CI is green. Pre-releases use `-alpha.N`, `-beta.N`, `-rc.N`. "1.0.0" is not tagged until the acceptance criteria in [ROADMAP.md](ROADMAP.md) for that release are met.
+
+## 7. Release guidelines
+
+1. Release from a tagged commit; the artifacts are the ones CI built for that commit (never a local build).
+2. Pin kernel (release asset, checksum, later signature), base sources and firmware; record them in the build info.
+3. Publish checksums and, once the maintainer's key exists, a detached signature made offline.
+4. Attach an SBOM, the package list and licence notices; state the tested environments and the untested ones.
+5. Never overwrite a published asset; issue a new version.
+6. Test images are not releases. The live ISO stays a private CI artifact until the maintainer says otherwise.
+7. Releases are approved and published by the maintainer only.
+
+## 8. What assistants and contributors must not do
+
+Merge or close pull requests, push to `main`, rewrite history, add secrets, disable verification, claim untested behaviour, copy kernel source into this repository, or add a second package manager.
