@@ -80,7 +80,11 @@ Interfaces: consumes the Xlin kernel artifact ([section 5](#5-kernel-integration
 
 ### 4.2 Xlin CLI (`xlin`)
 
-Rust executable for system management only. Detailed rules: [CLI-SPECIFICATION.md](CLI-SPECIFICATION.md). It reads system state through `xlin-core` and operating-system interfaces; it never installs or removes packages.
+Rust executable for system management only. Detailed rules: [CLI-SPECIFICATION.md](CLI-SPECIFICATION.md). It reads system state through `xlin-core` and operating-system interfaces; it never installs or removes packages and does not re-implement standard shell or file commands (those come from mature upstream utilities, section 4.8).
+
+Preferred commands: `xlin help`, `xlin --version`, `xlin system info`, `xlin hardware info`, `xlin user info`, `xlin service list`, `xlin process list`, `xlin security status`, `xlin doctor`.
+
+**Running `xlin` with no arguments displays the complete, beginner-friendly XlinOS command manual** (command explanations, examples, privilege levels, troubleshooting, directions to XPM). This is part of the first CLI milestone, not deferred to 1.0.0.
 
 ### 4.3 `xlin-core` library
 
@@ -109,6 +113,14 @@ Placeholders. No design is committed. A Store, if built, sits on top of XPM and 
 | Services | systemd units shipped by packages | Proposed |
 | Configuration | `/etc/xlin/` plus systemd drop-ins | Unresolved |
 | Security | [SECURITY-ARCHITECTURE.md](SECURITY-ARCHITECTURE.md) | Proposed |
+
+### 4.8 XlinOS v1.0.0 as a command-line operating system
+
+XlinOS v1.0.0 is defined as a **genuinely bootable and usable command-line operating system**: UEFI boot and login, an interactive Bash shell, standard filesystem and text utilities, file and directory management, viewing and editing text, user accounts with home directories and permissions, basic process and service management, basic networking and diagnostics, the Xlin CLI with its complete manual, and XPM as a separate package manager.
+
+The first Xlin CLI development milestone (Stage 1) and the XlinOS v1.0.0 product acceptance criteria are **separate**: Stage 1 delivers only the CLI; the product criteria (P1 to P13 in [ROADMAP.md](ROADMAP.md)) cover the whole OS and are tested as described in [BUILD-AND-TESTING.md](BUILD-AND-TESTING.md) section 7.
+
+Standard commands come from mature upstream projects (GNU Bash, coreutils, util-linux, findutils, procps-ng, shadow, systemd, iproute2 and the like, proposed). They are packaged and licensed as upstream components, and `xlin` neither re-implements nor wraps them.
 
 ## 5. Kernel integration contract
 
@@ -157,7 +169,9 @@ Small components stay in this repository. The XPM source is the single exception
 |---|---|---|
 | D1 | The CLI is written in Rust, in this repository, as two crates (`xlin-core`, `xlin-cli`) | Memory safety for a privileged tool, one static binary, strong typing for JSON output; one repository avoids version skew with the OS |
 | D2 | `xlin` manages the system; `xpm` manages packages; they never overlap | Clear ownership, single trust path for software installation |
-| D3 | Read paths first: the first CLI release only reads state | Cannot damage a system; avoids shipping unfinished privilege handling |
+| D3 | Read paths first: the first CLI release only reads state, but ships the complete manual | Cannot damage a system; avoids shipping unfinished privilege handling; a beginner gets full guidance from the first release |
+| D10 | Standard commands come from mature upstream utilities; `xlin` implements none of them | Do not reinvent established functionality; smaller, safer CLI |
+| D11 | Original Rust components: recommended `MIT OR Apache-2.0` (needs maintainer approval) | Rust-ecosystem norm, reusable, explicit patent grant; XPM stays GPL and separate |
 | D4 | Privilege uses PAM, polkit or `sudo`/`su` rules, never custom credential storage | Established, audited mechanisms; see SECURITY-ARCHITECTURE.md |
 | D5 | Human output by default, `--json` for machines, stable JSON schema per command | Scriptability; testable output |
 | D6 | The Arch-based ISO stays as the test vehicle until a source-built base boots | Preserves working hardware-test path (task requirement) |
@@ -226,7 +240,8 @@ None was merged, closed or edited. PRs #1 to #5 target a tree layout (`profile/`
 
 | # | Question | Needed by |
 |---|---|---|
-| U1 | Repository licence and per-file licences for Rust crates (no `LICENSE` file exists; GPL-3.0-or-later is the maintainer's earlier stated choice but not recorded in the repo) | before the first Rust file lands |
+| U1 | Approve `MIT OR Apache-2.0` for original Rust components (recommended). No project-wide licence is added; no `LICENSE` file exists today | before the first Rust file lands |
+| U9 | Product questions P-U1 (installer in 1.0.0?), P-U2 (upstream component list, editor, `man-db`), P-U3 (is the 1.0.0 base the LFS-method build?), see [ROADMAP.md](ROADMAP.md) | before Stage 5 |
 | U2 | XPM base: fork of pacman (ADR-0001) versus another approach; separate repository or not | before X0 |
 | U3 | Confirm LFS 13.1 instead of 13.0 | before X3 |
 | U4 | Configuration layout (`/etc/xlin/`) | Stage 2 |

@@ -45,9 +45,12 @@ Policy (existing, in [LICENSING.md](LICENSING.md)): documentation is `CC-BY-4.0`
 
 Stage 0 findings:
 
-- The repository has **no `LICENSE` file** and no `LICENSES/` directory. The maintainer previously chose `GPL-3.0-or-later` for XlinOS scripts, and existing scripts carry that SPDX tag; that choice is not yet written down as repository policy (U1).
-- Rust crates need an SPDX identifier in `Cargo.toml` (`license = ...`) and in each file. Proposed default: `GPL-3.0-or-later`, matching the existing scripts. **Do not merge Rust code before the maintainer confirms this.**
-- Anything derived from pacman (XPM) must remain `GPL-2.0-or-later` with upstream notices intact. GPL-2.0-only and GPL-3.0-or-later cannot be combined in one work, so XPM code and CLI code stay in separate programs and separate files.
+- The repository has **no `LICENSE` file** and no `LICENSES/` directory, and this stays so: no project-wide licence is added or implied without the maintainer's authorisation. Existing scripts keep their `GPL-3.0-or-later` SPDX tags unchanged.
+- **Recommendation (subject to maintainer approval, U1): original Rust components (`xlin-core`, `xlin`) are licensed `MIT OR Apache-2.0`.** Reasons: it is the common dual licence of the Rust ecosystem, lets other XlinOS components and third parties reuse `xlin-core`, and the Apache-2.0 option adds an explicit patent grant. `Cargo.toml` would carry `license = "MIT OR Apache-2.0"`, each file an SPDX header, and the two licence texts would be added next to the crates (`crates/LICENSE-MIT`, `crates/LICENSE-APACHE`) in the Stage 1 pull request, after approval. Until approval no Rust file is merged.
+- The recommendation covers only **original** Rust code. Third-party crates keep their own licences; a licence check in CI allows only licences compatible with the chosen terms and records every dependency's licence in the SBOM.
+- Documentation stays `CC-BY-4.0`. This change does not relicense it.
+- Anything derived from pacman (XPM) must remain `GPL-2.0-or-later` with upstream notices intact. `xlin` talks to XPM only as a separate program (command line and JSON), never by linking `libxpm`, so the GPL obligations of XPM do not spread to the permissive Rust code, and GPL-2.0-only and GPL-3.0-or-later code are never combined in one work. Likewise `xlin` calls mature upstream tools (systemd, util-linux and so on) as separate programs or through stable interfaces and does not copy their code.
+- Axion Co. claims copyright only in files it owns. Upstream components (the Linux kernel, GNU tools, systemd, pacman, firmware) are never presented as Axion Co. work; their licences, copyright notices and attributions are preserved in every image and release.
 - Kernel-derived files (none in this repository) would stay `GPL-2.0-only`.
 - Each release ships licence texts, notices, a package inventory and an SBOM.
 

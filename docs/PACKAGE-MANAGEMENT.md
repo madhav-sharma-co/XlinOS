@@ -28,6 +28,8 @@ Privilege: modifying commands need SUS ([SECURITY-ARCHITECTURE.md](SECURITY-ARCH
 ## 3. Integration with `xlin`
 
 - `xlin` may show package facts only by calling a **read-only** XPM query interface (JSON output). Until that exists, `xlin` shows nothing about packages.
+- The `xlin` manual (running `xlin` with no arguments) has a section directing users to `xpm` for install, remove, search, information, update, upgrade and repositories, and says plainly whether `xpm` is available in that version. Any package-related command typed into `xlin` exits with code 2 and points to `xpm`.
+- `xpm` is a separate program, never linked into `xlin`: this keeps XPM's GPL obligations separate from the permissive Rust code.
 - XPM ships hooks, not `xlin`: if XlinOS needs post-install actions (for example reloading a service), the package declares them and XPM runs them.
 - XDE's future Store is a front end for XPM, never a parallel installer.
 
