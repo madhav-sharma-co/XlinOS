@@ -40,6 +40,7 @@ These are initial development targets, not claims of completed support. See the 
 
 ```text
 XlinOS/
+├── crates/               # Rust: xlin-core library and the xlin CLI (read-only, not yet in the ISO)
 ├── docs/                 # Architecture, decisions and development guides
 ├── profiles/x86_64/      # Platform-specific OS profile
 ├── packaging/            # OS package and image integration
@@ -47,6 +48,8 @@ XlinOS/
 ├── tests/                # Image and VM integration tests
 └── .github/workflows/    # Continuous integration
 ```
+
+Try the CLI (needs Rust): `cargo run --release -p xlin-cli` shows the manual; see [CLI specification](docs/CLI-SPECIFICATION.md).
 
 ## Development principles
 

@@ -135,7 +135,7 @@ Source of truth for kernel facts is the Xlin repository (`docs/XLINOS-DEVELOPMEN
 | Release package signing | **none yet**: CI packages are unsigned, the maintainer signs `SHA256SUMS` offline |
 | Hardware | validated in QEMU + OVMF; Dell Latitude 7390 drivers built, not yet tested on the laptop |
 
-What XlinOS currently pins: Xlin commit `aa141a5` (a CI artifact that expires after 30 days), which is an ancestor of the `v1.0.0` tag (the tag adds one documentation commit, #28). **Required next integration step (Stage 1):** replace the expiring CI-artifact pin by the published `v1.0.0` GitHub release asset, verified by SHA-256 and, once it exists, by the maintainer's signature. Decision recorded here; implementation is not part of Stage 0.
+What XlinOS currently pins: Xlin commit `aa141a5` (a CI artifact that expires after 30 days), which is an ancestor of the `v1.0.0` tag (the tag adds one documentation commit, #28). **Required next integration step (Stage 1):** replace the expiring CI-artifact pin by the published `v1.0.0` GitHub release asset, verified by SHA-256 and, once it exists, by the maintainer's signature. Decision recorded here; implementation is not part of Stage 0. **Stage 1 status: not done.** The release asset could not be downloaded or verified from the Stage 1 session (access to the kernel repository's release assets was denied), so `kernel/xlin-pin.env` is unchanged. The maintainer can switch the pin by downloading the `v1.0.0` asset, recording its SHA-256 in `kernel/xlin-pin.env` and updating the Live ISO workflow and `scripts/verify-kernel-package.sh` (which checks the source commit against the pin; the tag commit differs from `aa141a5`).
 
 XlinOS must not track a moving kernel branch and must not rebuild the kernel.
 

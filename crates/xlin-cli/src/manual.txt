@@ -1,0 +1,419 @@
+==============================================================================
+ XLINOS MANUAL                                              xlin 0.1
+==============================================================================
+
+You are reading the XlinOS manual. It is shown whenever you run "xlin" with
+no arguments. To read it again, type:
+
+    $ xlin
+
+Press SPACE for the next page, "b" to go back and "q" to quit.
+
+Contents
+
+    1. Welcome
+    2. Your prompt and privilege levels
+    3. First steps: files, folders and text
+    4. The xlin commands
+    5. Installing and removing software (xpm)
+    6. When something goes wrong
+    7. Getting help
+
+
+------------------------------------------------------------------------------
+1. WELCOME
+------------------------------------------------------------------------------
+
+XlinOS is a Linux-based operating system that you use from the keyboard, in a
+text window called the terminal. It runs on the Xlin kernel.
+
+Two programs look after the system:
+
+    xlin   shows you and manages the system itself: what it is, what
+           hardware it runs on, who is using it, which services and programs
+           are running, and whether it is healthy.
+
+    xpm    manages software packages: installing, removing, searching and
+           updating programs.
+
+They never overlap. "xlin" does not install or remove software, and it does
+not replace everyday commands such as ls, cp or mv. Those come from standard
+Linux tools that XlinOS includes, and section 3 explains the most useful
+ones.
+
+Important: this is version 0.1 of xlin. Every command in this manual is
+read-only. It shows you information and never changes your system. Commands
+that change settings, and the administrator levels described in section 2,
+are not available yet. Where this manual says "not available in this
+version", it means exactly that.
+
+
+------------------------------------------------------------------------------
+2. YOUR PROMPT AND PRIVILEGE LEVELS
+------------------------------------------------------------------------------
+
+The prompt is the text at the start of each line where you type. It tells you
+who you are, which machine you are on, where you are, and what you may do:
+
+    user@xlin ~/docs ❯        a normal user
+    admin@xlin ~/docs ◆       an administrator (called SUS)
+    root@xlin ~/docs !        the root user (called SUR)
+
+    user      your account name
+    xlin      the name of this computer
+    ~/docs    the folder you are in; "~" means your home folder
+    ❯ ◆ !     the symbol shows your privilege level
+
+What each level means:
+
+    ❯  Normal user. You can use and change your own files. You cannot change
+       the system. This is the safe level for everyday work.
+
+    ◆  SUS, the administrator. Meant for managing the system with its own
+       separate password. NOT AVAILABLE IN THIS VERSION.
+
+    !  SUR, the root user. Full control of the whole computer, including the
+       power to break it. Use it rarely, and only when you know why.
+
+To see which level you are at right now:
+
+    $ xlin user info
+    User              xlin (you)
+    User number       1000
+    Group number      1000
+    Home              /home/xlin
+    Shell             /bin/bash
+    Groups            xlin, wheel, users
+    Privilege level   normal user
+    SUS administrator not available in this version
+
+If your terminal cannot show colour or the symbols, the prompt uses plain
+text instead. Colours always mean the same thing: green is success, blue is
+information and commands, red is an error. The words are always printed too,
+so nothing depends on colour alone.
+
+
+------------------------------------------------------------------------------
+3. FIRST STEPS: FILES, FOLDERS AND TEXT
+------------------------------------------------------------------------------
+
+These commands are standard Linux tools, not part of xlin. Every one of them
+explains itself: add --help (for example "ls --help"), or read its full
+manual page with "man", for example "man ls".
+
+Where am I, and what is here?
+
+    pwd                  show the folder you are in
+    ls                   list the files here
+    ls -l                list with sizes and dates
+    ls -a                include hidden files (names starting with a dot)
+    cd docs              go into the folder "docs"
+    cd ..                go up one folder
+    cd                   go back to your home folder
+
+Making, copying, moving and deleting
+
+    mkdir photos         make a folder
+    touch notes.txt      make an empty file
+    cp a.txt b.txt       copy a file
+    cp -r dir1 dir2      copy a folder and everything in it
+    mv a.txt docs/       move a file (also renames: mv old.txt new.txt)
+    rm a.txt             delete a file
+    rm -r photos         delete a folder and everything in it
+
+    Careful: rm does not use a recycle bin. A deleted file is gone. Check
+    the name with ls before you press Enter.
+
+Looking at files
+
+    cat notes.txt        print a short file
+    less notes.txt       read a long file page by page (q quits)
+    head notes.txt       the first lines
+    tail notes.txt       the last lines
+
+Editing text
+
+    nano notes.txt       open (or create) a file in the nano editor.
+                         The commands are listed at the bottom of the screen
+                         ("^O" means Ctrl+O). Ctrl+O saves, Ctrl+X exits.
+
+Permissions
+
+    ls -l shows who may read (r), write (w) and run (x) each file.
+    chmod u+x run.sh     let yourself run a script
+    chmod 600 secret     only you can read and write the file
+
+Useful keys in the terminal
+
+    Tab        finish a name for you (press twice to see the choices)
+    Up arrow   bring back the previous command
+    Ctrl+C     stop the program that is running
+    Ctrl+L     clear the screen
+
+
+------------------------------------------------------------------------------
+4. THE XLIN COMMANDS
+------------------------------------------------------------------------------
+
+All commands are typed as:
+
+    xlin AREA COMMAND
+
+Every command accepts these options:
+
+    --json         print the result as one JSON document, for scripts
+    --color WHEN   auto (the default), always or never
+    --help         show help for the command
+
+Colour is off automatically when the output goes to a file or another
+program, when the NO_COLOR variable is set, and on terminals named "dumb".
+
+If a value cannot be read on your computer, xlin says "unavailable" and
+explains why. It never invents a value.
+
+The examples below show the layout of each answer. The values on your
+computer will be different.
+
+
+xlin help [TOPIC]
+    Shows a short list of commands. "xlin help system" shows the commands
+    of one area; "xlin help manual" shows this manual.
+
+    $ xlin help
+    $ xlin help system
+
+xlin --version
+    Prints the version of xlin.
+
+    $ xlin --version
+
+
+xlin system info
+    Shows which XlinOS and which kernel you are running, the computer's
+    name and how long it has been on.
+
+    $ xlin system info
+    Operating system  XlinOS live (test image, Xlin 6.18.64-xlin)
+    Build             live-test
+    Kernel            6.18.64-xlin (Xlin kernel)
+    Architecture      x86_64
+    Host name         xlin
+    Uptime            2 h 14 min
+
+    "(Xlin kernel)" means the kernel's name ends in -xlin. Another kernel is
+    shown as "(not an Xlin kernel)".
+
+
+xlin hardware info
+    Shows the processor, memory, machine model and disks. Small virtual
+    devices (loop and ram) are left out.
+
+    $ xlin hardware info
+    Machine           Dell Inc. Latitude 7390
+    Firmware          1.20.1 (07/11/2022)
+    Processor         Intel(R) Core(TM) i5-8350U CPU @ 1.70GHz (4 logical)
+    Memory            7.7 GiB total, 5.7 GiB available
+    Disks
+      nvme0n1         238.5 GiB   SAMSUNG MZVLB256HAHQ-000L7
+      sda             30.0 GiB    USB DISK 3.0 (removable)
+
+    Virtual machines often hide the machine model; xlin then says
+    "unavailable".
+
+
+xlin user info [NAME]
+    Shows the account you are using: its numbers, home folder, groups and
+    privilege level (see section 2). With a name it shows that account.
+
+    $ xlin user info
+    $ xlin user info root
+
+    It never reads password data.
+
+
+xlin service list [--failed]
+    Lists the services (programs that run in the background, managed by
+    systemd) and whether each one is running. With --failed it shows only
+    the ones that stopped because of an error.
+
+    $ xlin service list
+    $ xlin service list --failed
+
+    Needs systemd. If systemd is not running, xlin explains this and exits
+    with code 4.
+
+
+xlin process list
+    Lists the programs that are running now: process number (PID), the
+    number of the process that started it (PPID), the owner, its state
+    (R running, S sleeping, Z finished but not cleaned up), memory use and
+    the command. Names in square brackets are parts of the kernel.
+
+    $ xlin process list
+        PID     PPID  USER  STATE      MEMORY  COMMAND
+          1        0  root  S        17.1 MiB  /sbin/init
+          2        0  root  S               -  [kthreadd]
+        412        1  xlin  S         5.0 MiB  -bash
+        520      412  xlin  R         2.0 MiB  xlin process list
+
+    To find one program, combine it with grep:
+
+    $ xlin process list | grep bash
+
+
+xlin security status
+    Shows which security features the kernel has switched on.
+
+    $ xlin security status
+    Security modules  capability, landlock, lockdown, yama, apparmor, bpf
+    AppArmor          enabled
+    Lockdown mode     none
+    Module signatures not enforced
+
+    Kernel hardening
+      kernel.kptr_restrict                1
+      kernel.dmesg_restrict               1
+      kernel.randomize_va_space           2
+      kernel.yama.ptrace_scope            1
+      kernel.unprivileged_bpf_disabled    2
+      kernel.modules_disabled             0
+
+    This command only reports. It does not say that your system is "secure";
+    it shows facts so that you can judge.
+
+
+xlin doctor
+    Checks the system and explains any problem. Each line starts with
+    "ok", "warning" or "error".
+
+    $ xlin doctor
+    ok       operating system is XlinOS
+    ok       kernel is an Xlin kernel (6.18.64-xlin)
+    ok       kernel is not tainted
+    ok       6 security modules are active (see: xlin security status)
+    ok       AppArmor is enabled
+    warning  kernel lockdown mode is "none" (development configuration)
+    ok       no failed systemd services
+    ok       the root file system is 6% full
+    ok       74% of memory is available
+
+    6 ok, 3 warning(s), 0 error(s).
+
+    A warning is worth reading but is not a failure. An error is a real
+    problem. Use --quiet to hide the "ok" lines:
+
+    $ xlin doctor --quiet
+
+
+Exit codes
+    Programs and scripts can check how a command ended:
+
+    0   success
+    1   the command ran but failed (for doctor: a check found an error)
+    2   the command was typed wrongly
+    3   permission denied
+    4   this computer cannot provide that information
+
+
+------------------------------------------------------------------------------
+5. INSTALLING AND REMOVING SOFTWARE (XPM)
+------------------------------------------------------------------------------
+
+Software is managed only by xpm, never by xlin. If you type a package
+command into xlin, it answers:
+
+    Packages are managed by xpm. Try: xpm --help
+
+The xpm commands are planned to be:
+
+    xpm search NAME     look for a package
+    xpm info NAME       show what a package is
+    xpm install NAME    install a package
+    xpm remove NAME     remove a package
+    xpm update          refresh the list of available packages
+    xpm upgrade         bring installed packages up to date
+    xpm repo list       show where packages come from
+
+IMPORTANT: xpm is not available in this version of XlinOS. These are its
+planned commands, and this manual will be updated when xpm exists. Until
+then, do not expect them to work.
+
+Installing and removing software changes the system, so it will need the
+administrator (SUS) level described in section 2.
+
+
+------------------------------------------------------------------------------
+6. WHEN SOMETHING GOES WRONG
+------------------------------------------------------------------------------
+
+First step, always: run the doctor.
+
+    $ xlin doctor
+
+Read the "warning" and "error" lines. They say what was checked and what was
+found.
+
+"Permission denied"
+    You tried something your privilege level does not allow, usually
+    changing a file you do not own. Check the owner and permissions with
+    "ls -l". Do not fix it by becoming root unless you are sure.
+
+"No such file or directory"
+    The name is misspelled or you are in a different folder. Run "pwd" to
+    see where you are and "ls" to see what is there. Press Tab to let the
+    system complete names for you.
+
+No network
+    1. Run "ip address". A line starting with "inet" under your network
+       name means you have an address.
+    2. Run "ping -c 3 1.1.1.1". If this works but names fail, the problem is
+       name lookup; if it fails too, the network or cable is the problem.
+    3. For Wi-Fi, check it is switched on and in range.
+    4. Run "xlin service list --failed" to see if a network service failed.
+
+A service failed
+    Run "xlin service list --failed" to see which. To find out why, read its
+    log with "journalctl -u NAME -n 50" (replace NAME with the service name
+    shown). Changing or restarting services needs administrator rights,
+    which are not available yet.
+
+The disk is full
+    "xlin doctor" warns at 90% and reports an error at 98%. Find large
+    folders with "du -sh ~/* | sort -h" and delete what you no longer need.
+
+A program will not start or hangs
+    Press Ctrl+C. If the terminal is stuck, open another one. To find the
+    program, run "xlin process list" and look for its name and PID.
+
+The prompt symbol is not what you expected
+    Run "xlin user info". It shows your real privilege level. The symbol in
+    the prompt always comes from your real identity.
+
+A value shows "unavailable"
+    Your hardware or kernel does not provide it. xlin prints the reason
+    below the result. In a virtual machine this is common.
+
+Saving a report for a bug report
+    $ xlin doctor --json > doctor.json
+    $ xlin system info --json > system.json
+
+    Attach both files. They contain no passwords.
+
+
+------------------------------------------------------------------------------
+7. GETTING HELP
+------------------------------------------------------------------------------
+
+    xlin help             short list of commands
+    xlin help manual      this manual
+    man NAME              the manual page of a standard tool, e.g. man ls
+    NAME --help           quick help of most tools
+
+Source code, documentation and issue tracker:
+
+    https://github.com/madhav-sharma-co/XlinOS
+
+When you report a problem, include the output of "xlin --version" and
+"xlin system info".
+
+XlinOS is made by Axion Co. Xlin is the kernel; XLIN is the ecosystem.

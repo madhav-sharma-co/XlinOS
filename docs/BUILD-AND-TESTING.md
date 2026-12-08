@@ -15,7 +15,7 @@ Status key: **Exists** (in `main`, runs in CI) or **Planned** (a requirement for
 | Kernel package verification | `scripts/verify-kernel-package.sh DOWNLOAD_DIR OUT_DIR` against `kernel/xlin-pin.env` | CI (needs `zstd`) | Exists |
 | Live ISO (Arch userspace + Xlin kernel) | `scripts/build-live-iso.sh KERNEL_PKG_DIR OUT_DIR` as root inside an `archlinux` container with `arch-install-scripts squashfs-tools libisoburn mtools dosfstools zstd bc` | CI job `live-iso` (privileged Docker) | Exists |
 | UEFI boot self-test | `tests/boot-live-iso.sh ISO LOG` (QEMU + OVMF, passes only on `XLINOS-SELFTEST: DONE failures=0`) | CI | Exists |
-| Rust CLI | `cargo build --release -p xlin-cli` | CI | Planned (Stage 1) |
+| Rust CLI | `cargo build --release -p xlin-cli` | CI (`Rust CLI` workflow) | Exists on the Stage 1 branch; Planned until merged |
 | Source-built base | scripted LFS-method build | CI | Planned (ADR-0001 X3) |
 
 ## 2. Test layers
@@ -24,9 +24,9 @@ Status key: **Exists** (in `main`, runs in CI) or **Planned** (a requirement for
 |---|---|---|---|
 | Static repository checks | required files exist; contract strings present | `tests/repository-selftest.sh` | Exists |
 | Documentation checks | relative links resolve; SPDX header present; Markdown lints | `tests/docs-check.sh` (Stage 0 adds it) | Added in this change |
-| Unit tests | `xlin-core` logic against fixture trees | `cargo test` | Planned |
-| Output golden tests | human and JSON output, colour on and off | `cargo test` | Planned |
-| Integration (generic Linux) | the real `xlin` binary on a stock CI runner | GitHub Actions `ubuntu-24.04` | Planned |
+| Unit tests | `xlin-core` logic against fixture trees | `cargo test` | Exists on the Stage 1 branch |
+| Output golden tests | human and JSON output, colour on and off, JSON schema validation, exit codes | `cargo test` (integration tests) | Exists on the Stage 1 branch |
+| Integration (generic Linux) | the real `xlin` binary on a stock CI runner | GitHub Actions `ubuntu-24.04` | Exists on the Stage 1 branch |
 | Integration (XlinOS image) | `xlin` inside the booted ISO | extend `xlinos-selftest` | Planned |
 | Boot tests | kernel + initramfs + systemd + userspace in a VM | QEMU + OVMF | Exists for the live ISO |
 | Hardware tests | drivers on the Dell Latitude 7390 | maintainer, `xlinos-hwreport` | Not done |
@@ -48,7 +48,8 @@ The ISO build needs root and an Arch container and is run by CI; do not run it o
 - Third-party actions are pinned by major version today; pin by commit SHA before the first release (**Planned**).
 - Artifacts keep short retention; images are never published automatically.
 - A failing gate is never loosened to get a green run; the cause is explained in the pull request.
-- Stage 1 adds one workflow for the Rust crates (`fmt`, `clippy`, `test`, licence check) that runs on pull requests and on `main`.
+- The `Rust CLI` workflow (`.github/workflows/rust.yml`) runs `fmt`, `clippy -D warnings`, `cargo test` as an unprivileged user, a release build and the real binary on the runner, on pushes and pull requests. The "licence check" is currently a check that the dependency tree has **no external crates** (`cargo metadata`); a full licence-inventory check becomes necessary only when a third-party crate is added.
+- Not yet done: `xlin` is not tested inside the booted XlinOS image (shipping it in the ISO is Stage 2), and the Xlin kernel pin is still the expiring CI artifact (see [MASTER-ARCHITECTURE.md](MASTER-ARCHITECTURE.md)); the `v1.0.0` release asset could not be fetched or SHA-256 verified from the Stage 1 session.
 
 ## 5. Reproducibility
 

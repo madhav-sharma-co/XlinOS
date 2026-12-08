@@ -1,0 +1,6 @@
+NAME="XlinOS"
+PRETTY_NAME="XlinOS live (test image, Xlin 6.18.64-xlin)"
+ID=xlinos
+ID_LIKE=arch
+BUILD_ID=live-test
+HOME_URL="https://github.com/madhav-sharma-co/XlinOS"

@@ -1,0 +1,19 @@
+# SPDX-FileCopyrightText: 2026 Axion Co.
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+[workspace]
+resolver = "2"
+members = ["crates/xlin-core", "crates/xlin-cli"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/madhav-sharma-co/XlinOS"
+authors = ["Axion Co."]
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
