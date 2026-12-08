@@ -3,6 +3,8 @@
 
 # XlinOS architecture
 
+> The master specification is [MASTER-ARCHITECTURE.md](MASTER-ARCHITECTURE.md) (components, CLI, security, package management, foundation strategy). This page is the earlier boot-path note; where they differ, the master specification wins and lists the differences.
+
 ## System boundary
 
 XlinOS is the operating-system integration project. Xlin owns kernel source management, kernel configuration, patches, compilation and kernel-level validation. XlinOS owns root-filesystem composition, OS configuration, image assembly, installation and end-to-end OS tests.

@@ -1,0 +1,88 @@
+<!--
+SPDX-FileCopyrightText: 2026 Axion Co.
+SPDX-License-Identifier: CC-BY-4.0
+-->
+
+# Build and testing
+
+Status key: **Exists** (in `main`, runs in CI) or **Planned** (a requirement for a later stage).
+
+## 1. What builds today
+
+| Target | How | Where it runs | Status |
+|---|---|---|---|
+| Repository self-test | `bash tests/repository-selftest.sh` | any shell with `bash` and `grep` | Exists |
+| Kernel package verification | `scripts/verify-kernel-package.sh DOWNLOAD_DIR OUT_DIR` against `kernel/xlin-pin.env` | CI (needs `zstd`) | Exists |
+| Live ISO (Arch userspace + Xlin kernel) | `scripts/build-live-iso.sh KERNEL_PKG_DIR OUT_DIR` as root inside an `archlinux` container with `arch-install-scripts squashfs-tools libisoburn mtools dosfstools zstd bc` | CI job `live-iso` (privileged Docker) | Exists |
+| UEFI boot self-test | `tests/boot-live-iso.sh ISO LOG` (QEMU + OVMF, passes only on `XLINOS-SELFTEST: DONE failures=0`) | CI | Exists |
+| Rust CLI | `cargo build --release -p xlin-cli` | CI | Planned (Stage 1) |
+| Source-built base | scripted LFS-method build | CI | Planned (ADR-0001 X3) |
+
+## 2. Test layers
+
+| Layer | What it proves | Tooling | Status |
+|---|---|---|---|
+| Static repository checks | required files exist; contract strings present | `tests/repository-selftest.sh` | Exists |
+| Documentation checks | relative links resolve; SPDX header present; Markdown lints | `tests/docs-check.sh` (Stage 0 adds it) | Added in this change |
+| Unit tests | `xlin-core` logic against fixture trees | `cargo test` | Planned |
+| Output golden tests | human and JSON output, colour on and off | `cargo test` | Planned |
+| Integration (generic Linux) | the real `xlin` binary on a stock CI runner | GitHub Actions `ubuntu-24.04` | Planned |
+| Integration (XlinOS image) | `xlin` inside the booted ISO | extend `xlinos-selftest` | Planned |
+| Boot tests | kernel + initramfs + systemd + userspace in a VM | QEMU + OVMF | Exists for the live ISO |
+| Hardware tests | drivers on the Dell Latitude 7390 | maintainer, `xlinos-hwreport` | Not done |
+
+What the existing CI does **not** prove (from `docs/LIVE-ISO.md`): Wi-Fi, Bluetooth, sound, touchpad, backlight, suspend, battery, graphics, Secure Boot, any other hardware.
+
+## 3. Running the checks locally
+
+```sh
+bash tests/repository-selftest.sh      # structure
+bash tests/docs-check.sh               # documentation links and headers
+```
+
+The ISO build needs root and an Arch container and is run by CI; do not run it on a host you care about (it uses `pacstrap`, loop devices and chroots).
+
+## 4. CI rules
+
+- Workflows keep `permissions: contents: read` unless a step needs more, and the reason is written next to it.
+- Third-party actions are pinned by major version today; pin by commit SHA before the first release (**Planned**).
+- Artifacts keep short retention; images are never published automatically.
+- A failing gate is never loosened to get a green run; the cause is explained in the pull request.
+- Stage 1 adds one workflow for the Rust crates (`fmt`, `clippy`, `test`, licence check) that runs on pull requests and on `main`.
+
+## 5. Reproducibility
+
+Pin every input (kernel release and checksum, package sources, tool versions), record them in the build info (`BUILD-INFO.txt` already records the kernel, source pin, package count and image hash), and avoid host modification. The Arch-based ISO is **not** reproducible bit for bit (rolling Arch repositories); that is a known property of the test environment and a reason for the source-built base. Reproducibility of the future base is an acceptance criterion of ADR-0001 X3.
+
+## 6. Acceptance criteria: first Xlin CLI development milestone (Stage 1)
+
+This milestone covers **only the Xlin CLI**. It does not produce a bootable operating system; the whole product is judged by section 7. All criteria must hold, with evidence recorded in the pull request.
+
+1. `crates/xlin-core` and `crates/xlin-cli` exist; `cargo build --release` produces an executable named `xlin`.
+2. Running `xlin` with no arguments exits 0 and displays the complete manual with every section required by [CLI-SPECIFICATION.md](CLI-SPECIFICATION.md) section 3 (command explanations, examples, privilege levels, troubleshooting, directions to XPM). The manual and `xlin help` list the same commands (tested).
+3. `xlin --version`, `xlin help`, `xlin system info`, `xlin hardware info`, `xlin user info`, `xlin service list`, `xlin process list`, `xlin security status` and `xlin doctor` run on a stock Ubuntu CI runner and inside the live ISO, reading real system data (no simulated values).
+4. Every data command has `--json`; the JSON is validated against a schema in tests.
+5. `NO_COLOR`, non-TTY output and `--color never` produce no escape codes (tested).
+6. No command writes to the system; a test runs the binary as an unprivileged user.
+7. `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test` and the licence check pass in CI.
+8. No package-management verb exists in `xlin`: `xlin install`, `xlin remove`, `xlin pkg` exit 2 with a pointer to `xpm` (tested). No standard shell or file command is implemented in `xlin`.
+9. Existing `Repository checks` and `Live ISO` workflows stay green.
+10. Documentation is updated to match the implemented behaviour; unimplemented features remain marked Proposed.
+
+## 7. How the XlinOS v1.0.0 product criteria are tested
+
+The requirements P1 to P13 are in [ROADMAP.md](ROADMAP.md) ("XlinOS v1.0.0 product acceptance criteria"). They are **not** part of Stage 1 and none is tested today. Test method:
+
+| Requirement | Method | Where |
+|---|---|---|
+| P1 boot | QEMU + OVMF boot of the release disk image; success marker on the serial console; no failed units | CI (extends `tests/boot-live-iso.sh`) |
+| P2, P3 login and Bash | a scripted serial-console session (`expect`-style, or a small Python driver) logs in with a test user and runs commands | CI |
+| P4 to P8 utilities, files, editing, accounts, processes | the same session runs a fixed script: create, copy, move and delete files, edit a file with the editor in batch mode, create a user, check permissions between two users, start and stop a test systemd unit, reboot and power off | CI |
+| P9 networking | QEMU user-mode networking: DHCP address, DNS lookup, HTTPS fetch from a local test server; Wi-Fi on the laptop only | CI; laptop by the maintainer |
+| P10 Xlin CLI | the Stage 1 tests, executed inside the booted image | CI |
+| P11 XPM | install, remove, tamper and unsigned-package tests against a local signed repository | CI |
+| P12 security baseline | tests in [SECURITY-ARCHITECTURE.md](SECURITY-ARCHITECTURE.md) section 9 for the shipped privilege levels; a check that no default password or autologin exists in the release image | CI |
+| P13 release hygiene | checklist in [DEVELOPMENT.md](DEVELOPMENT.md) section 7 | review |
+| Real hardware | `xlinos-hwreport`, manual checklist from the kernel's `docs/PHYSICAL-TEST-PLAN.md` | maintainer on the Dell Latitude 7390 |
+
+A requirement without a recorded test result is reported as untested, never as met.

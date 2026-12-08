@@ -34,7 +34,7 @@ Kernel repository: [madhav-sharma-co/Xlin](https://github.com/madhav-sharma-co/X
 | Init | systemd is the proposed first target; integration is not yet implemented |
 | Desktop | Out of scope for the first boot milestone |
 
-These are initial development targets, not claims of completed support. See [Architecture](docs/ARCHITECTURE.md) and [Roadmap](docs/ROADMAP.md).
+These are initial development targets, not claims of completed support. See the [master architecture](docs/MASTER-ARCHITECTURE.md), [Architecture](docs/ARCHITECTURE.md) and [Roadmap](docs/ROADMAP.md). Related: [CLI specification](docs/CLI-SPECIFICATION.md), [security architecture](docs/SECURITY-ARCHITECTURE.md), [package management](docs/PACKAGE-MANAGEMENT.md), [development guide](docs/DEVELOPMENT.md), [build and testing](docs/BUILD-AND-TESTING.md).
 
 ## Project structure
 

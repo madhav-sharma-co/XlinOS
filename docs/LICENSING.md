@@ -17,4 +17,6 @@ XlinOS will integrate components with different copyright holders and licences. 
 
 New documentation should include SPDX headers. New scripts and source files must select an appropriate licence and include the corresponding identifier. Do not add a blanket licence until the project owner selects one for the repository and its file classes.
 
+**Proposed for original Rust components (not yet decided).** The recommendation to the maintainer is `MIT OR Apache-2.0` for the original Rust code of the Xlin CLI and `xlin-core`, with `CC-BY-4.0` kept for documentation and the existing `GPL-3.0-or-later` tags kept on the existing scripts. It applies only to code Axion Co. owns, takes effect only after the maintainer approves it, and does not add a project-wide licence. Upstream components keep their own licences and notices, and XPM, if derived from pacman, stays `GPL-2.0-or-later` as a separate program. Rationale and rules: [DEVELOPMENT.md](DEVELOPMENT.md) section 5.
+
 No XlinOS image is currently distributed. The userspace, bootloader and package set are not selected, so a complete image-level licence inventory is not yet possible.
