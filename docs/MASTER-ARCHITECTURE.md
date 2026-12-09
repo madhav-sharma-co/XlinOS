@@ -135,7 +135,7 @@ Source of truth for kernel facts is the Xlin repository (`docs/XLINOS-DEVELOPMEN
 | Release package signing | **none yet**: CI packages are unsigned, the maintainer signs `SHA256SUMS` offline |
 | Hardware | validated in QEMU + OVMF; Dell Latitude 7390 drivers built, not yet tested on the laptop |
 
-What XlinOS currently pins: Xlin commit `aa141a5` (a CI artifact that expires after 30 days), which is an ancestor of the `v1.0.0` tag (the tag adds one documentation commit, #28). **Required next integration step (Stage 1):** replace the expiring CI-artifact pin by the published `v1.0.0` GitHub release asset, verified by SHA-256 and, once it exists, by the maintainer's signature. Decision recorded here; implementation is not part of Stage 0.
+What XlinOS currently pins: Xlin commit `aa141a5` (a CI artifact that expires after 30 days), which is an ancestor of the `v1.0.0` tag (the tag adds one documentation commit, #28). **Required next integration step (Stage 1):** replace the expiring CI-artifact pin by the published `v1.0.0` GitHub release asset, verified by SHA-256 and, once it exists, by the maintainer's signature. Decision recorded here; implementation is not part of Stage 0. **Stage 1 status: not done.** The release asset could not be downloaded or verified from the Stage 1 session (access to the kernel repository's release assets was denied), so `kernel/xlin-pin.env` is unchanged. The maintainer can switch the pin by downloading the `v1.0.0` asset, recording its SHA-256 in `kernel/xlin-pin.env` and updating the Live ISO workflow and `scripts/verify-kernel-package.sh` (which checks the source commit against the pin; the tag commit differs from `aa141a5`).
 
 XlinOS must not track a moving kernel branch and must not rebuild the kernel.
 
@@ -171,7 +171,7 @@ Small components stay in this repository. The XPM source is the single exception
 | D2 | `xlin` manages the system; `xpm` manages packages; they never overlap | Clear ownership, single trust path for software installation |
 | D3 | Read paths first: the first CLI release only reads state, but ships the complete manual | Cannot damage a system; avoids shipping unfinished privilege handling; a beginner gets full guidance from the first release |
 | D10 | Standard commands come from mature upstream utilities; `xlin` implements none of them | Do not reinvent established functionality; smaller, safer CLI |
-| D11 | Original Rust components: recommended `MIT OR Apache-2.0` (needs maintainer approval) | Rust-ecosystem norm, reusable, explicit patent grant; XPM stays GPL and separate |
+| D11 | Original Rust components: `MIT OR Apache-2.0` (approved by the maintainer; applied in Stage 1) | Rust-ecosystem norm, reusable, explicit patent grant; XPM stays GPL and separate |
 | D4 | Privilege uses PAM, polkit or `sudo`/`su` rules, never custom credential storage | Established, audited mechanisms; see SECURITY-ARCHITECTURE.md |
 | D5 | Human output by default, `--json` for machines, stable JSON schema per command | Scriptability; testable output |
 | D6 | The Arch-based ISO stays as the test vehicle until a source-built base boots | Preserves working hardware-test path (task requirement) |
@@ -240,7 +240,7 @@ None was merged, closed or edited. PRs #1 to #5 target a tree layout (`profile/`
 
 | # | Question | Needed by |
 |---|---|---|
-| U1 | Approve `MIT OR Apache-2.0` for original Rust components (recommended). No project-wide licence is added; no `LICENSE` file exists today | before the first Rust file lands |
+| U1 | ~~Approve `MIT OR Apache-2.0` for original Rust components~~ **Resolved:** approved by the maintainer and applied in Stage 1. No project-wide licence is added; no root `LICENSE` file exists | resolved |
 | U9 | Product questions P-U1 (installer in 1.0.0?), P-U2 (upstream component list, editor, `man-db`), P-U3 (is the 1.0.0 base the LFS-method build?), see [ROADMAP.md](ROADMAP.md) | before Stage 5 |
 | U2 | XPM base: fork of pacman (ADR-0001) versus another approach; separate repository or not | before X0 |
 | U3 | Confirm LFS 13.1 instead of 13.0 | before X3 |

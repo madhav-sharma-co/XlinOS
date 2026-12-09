@@ -1,0 +1,19 @@
+# SPDX-FileCopyrightText: 2026 Axion Co.
+# SPDX-License-Identifier: MIT OR Apache-2.0
+[package]
+name = "xlin-cli"
+description = "The xlin command: XlinOS system management"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[[bin]]
+name = "xlin"
+path = "src/main.rs"
+
+[dependencies]
+xlin-core = { path = "../xlin-core" }

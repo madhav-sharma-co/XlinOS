@@ -1,0 +1,1 @@
+BOOT_IMAGE=/vmlinuz-xlin archisobasedir=arch archisolabel=XLINOS loglevel=5

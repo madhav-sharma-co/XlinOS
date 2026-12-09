@@ -1,0 +1,63 @@
+name: Rust CLI
+
+# Builds and tests the xlin CLI (crates/xlin-core, crates/xlin-cli). No secrets, read-only token.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the pinned toolchain
+        run: |
+          channel=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' rust-toolchain.toml)
+          rustup toolchain install "$channel" --profile minimal --component rustfmt --component clippy
+          rustup default "$channel"
+          rustc --version
+          cargo --version
+      - name: No external dependencies
+        run: |
+          cargo metadata --format-version 1 --locked \
+            | python3 -c 'import json,sys; m=json.load(sys.stdin); bad=[p["name"] for p in m["packages"] if p["source"]]; print("external packages:", bad); sys.exit(1 if bad else 0)'
+      - name: Format
+        run: cargo fmt --all --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Test (unprivileged runner user)
+        env:
+          XLIN_REQUIRE_UNPRIVILEGED: "1"
+        run: cargo test --workspace --locked
+      - name: Release build
+        run: cargo build --release --locked
+      - name: Run the real binary on the runner
+        run: |
+          set -eu
+          xlin=target/release/xlin
+          "$xlin" --version
+          test "$("$xlin" | head -1)" = "$(head -1 crates/xlin-cli/src/manual.txt)"
+          "$xlin" | grep -q "4. THE XLIN COMMANDS"
+          for c in "system info" "hardware info" "user info" "process list" "security status"; do
+            $xlin $c >/dev/null
+            $xlin $c --json | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["schema"]==1'
+          done
+          # doctor may legitimately report errors on a runner: only 0 and 1 are valid
+          rc=0; $xlin doctor --json | python3 -c 'import json,sys; json.load(sys.stdin)' || rc=$?; test $rc -eq 0
+          rc=0; $xlin doctor >/dev/null || rc=$?; test $rc -le 1
+          # the runner has systemd, so this may be 0 or 4, nothing else
+          rc=0; $xlin service list >/dev/null 2>&1 || rc=$?; test $rc -eq 0 -o $rc -eq 4
+          # no colour in piped output, and packages are not xlin's job
+          ! NO_COLOR=1 $xlin doctor | grep -q "$(printf '\033')"
+          rc=0; $xlin install firefox 2>/dev/null || rc=$?; test $rc -eq 2
+      - name: Upload the binary (private build artifact)
+        uses: actions/upload-artifact@v4
+        with:
+          name: xlin-linux-x86_64
+          path: target/release/xlin
+          retention-days: 14

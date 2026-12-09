@@ -34,7 +34,9 @@ xlin [GLOBAL OPTIONS] <area> <verb> [ARGS]
 | Honesty | a command that cannot read a value says "unavailable" and why; it never prints a made-up value |
 | Stability | JSON field names are a public interface once 1.0.0 ships; additions are allowed, removals need a major version |
 
-Global options: `--json`, `--color <auto|always|never>`, `--help`, `--version`, `--quiet`. `xlin help` and `xlin --version` are kept as the standard entry points (`xlin version` is not a separate command).
+Global options: `--json`, `--color <auto|always|never>`, `--help`, `--version`, `--quiet` (affects `doctor` only: hides `ok` lines), `--root DIR` (read the system files from a mounted or fixture tree instead of `/`; used by tests and for inspecting a mounted image; `service list` is not available with it). `xlin help [TOPIC]` shows help; `xlin help manual` shows the manual. `xlin user info [NAME]` describes the current or a named user.
+
+**Exit codes (implemented):** 0 success; 1 runtime failure (for `doctor`: at least one check is `error`; warnings alone exit 0); 2 usage error, including package verbs; 3 permission denied; 4 unsupported (for example systemd is not running). Values that cannot be read are reported as unavailable with the reason, never invented; in JSON they are `null` plus an `unavailable` object. Every JSON document has `"schema": 1` and a `"command"` field. `xlin help` and `xlin --version` are kept as the standard entry points (`xlin version` is not a separate command).
 
 ## 3. Running `xlin` with no arguments: the XlinOS manual
 
