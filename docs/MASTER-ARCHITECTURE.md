@@ -171,7 +171,7 @@ Small components stay in this repository. The XPM source is the single exception
 | D2 | `xlin` manages the system; `xpm` manages packages; they never overlap | Clear ownership, single trust path for software installation |
 | D3 | Read paths first: the first CLI release only reads state, but ships the complete manual | Cannot damage a system; avoids shipping unfinished privilege handling; a beginner gets full guidance from the first release |
 | D10 | Standard commands come from mature upstream utilities; `xlin` implements none of them | Do not reinvent established functionality; smaller, safer CLI |
-| D11 | Original Rust components: recommended `MIT OR Apache-2.0` (needs maintainer approval) | Rust-ecosystem norm, reusable, explicit patent grant; XPM stays GPL and separate |
+| D11 | Original Rust components: `MIT OR Apache-2.0` (approved by the maintainer; applied in Stage 1) | Rust-ecosystem norm, reusable, explicit patent grant; XPM stays GPL and separate |
 | D4 | Privilege uses PAM, polkit or `sudo`/`su` rules, never custom credential storage | Established, audited mechanisms; see SECURITY-ARCHITECTURE.md |
 | D5 | Human output by default, `--json` for machines, stable JSON schema per command | Scriptability; testable output |
 | D6 | The Arch-based ISO stays as the test vehicle until a source-built base boots | Preserves working hardware-test path (task requirement) |
@@ -240,7 +240,7 @@ None was merged, closed or edited. PRs #1 to #5 target a tree layout (`profile/`
 
 | # | Question | Needed by |
 |---|---|---|
-| U1 | Approve `MIT OR Apache-2.0` for original Rust components (recommended). No project-wide licence is added; no `LICENSE` file exists today | before the first Rust file lands |
+| U1 | ~~Approve `MIT OR Apache-2.0` for original Rust components~~ **Resolved:** approved by the maintainer and applied in Stage 1. No project-wide licence is added; no root `LICENSE` file exists | resolved |
 | U9 | Product questions P-U1 (installer in 1.0.0?), P-U2 (upstream component list, editor, `man-db`), P-U3 (is the 1.0.0 base the LFS-method build?), see [ROADMAP.md](ROADMAP.md) | before Stage 5 |
 | U2 | XPM base: fork of pacman (ADR-0001) versus another approach; separate repository or not | before X0 |
 | U3 | Confirm LFS 13.1 instead of 13.0 | before X3 |
