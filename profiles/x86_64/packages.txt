@@ -28,5 +28,6 @@ parted
 dosfstools
 e2fsprogs
 curl
+jq
 nano
 less

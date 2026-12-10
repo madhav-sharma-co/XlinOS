@@ -12,13 +12,13 @@ A bootable, terminal-only live ISO to test the Xlin kernel on real hardware. **I
 | Kernel and modules | Xlin package pinned in `kernel/xlin-pin.env` (exact Xlin commit, verified against the package's own `SHA256SUMS`) |
 | Userspace | Arch Linux packages listed in `profiles/x86_64/packages.txt` (`pacstrap`), including `linux-firmware`, `iwd`, `bluez`, `alsa-utils` |
 | Boot | UEFI, systemd-boot, an archiso-style initramfs, squashfs + overlay root in RAM |
-| Tools | `xlinos-hwreport` (collects what the kernel found), `iwctl`, `bluetoothctl`, `alsamixer`, `brightnessctl`, `acpi` |
+| Tools | `xlin` (the Xlin CLI, read-only system management; run `xlin` for the manual), `xlinos-hwreport` (collects what the kernel found), `iwctl`, `bluetoothctl`, `alsamixer`, `brightnessctl`, `acpi` |
 
 No Arch kernel package is installed. The module signing key is different for every Xlin build, so the modules always come from the same package as the kernel.
 
 ## What CI proves, and what it does not
 
-CI (`live-iso.yml`) builds the ISO in an Arch container and boots a self-test copy in QEMU + OVMF: systemd-boot, kernel, initramfs, squashfs, overlay root, no failed units, firmware files and signed modules present. The self-test copy differs from the real ISO only by two kernel command-line words (`console=ttyS0`, `xlinos.selftest`).
+CI (`live-iso.yml`) builds the ISO in an Arch container and boots a self-test copy in QEMU + OVMF: systemd-boot, kernel, initramfs, squashfs, overlay root, no failed units, firmware files and signed modules present, and the Xlin CLI (`xlin` prints its manual, `xlin system info` sees the Xlin kernel, `xlin doctor --json` exits 0 with valid JSON and no `error` checks). The `xlin` binary is built in the same workflow with the pinned Rust toolchain and installed to `/usr/bin/xlin`; its manual text and the MIT / Apache-2.0 licence texts are under `/usr/share/doc/xlin` and `/usr/share/licenses/xlin`. The self-test copy differs from the real ISO only by two kernel command-line words (`console=ttyS0`, `xlinos.selftest`).
 
 It does **not** test Wi-Fi, Bluetooth, sound, touchpad, backlight, suspend, battery or graphics: a VM has none of that hardware. Those are tested only on the laptop.
 

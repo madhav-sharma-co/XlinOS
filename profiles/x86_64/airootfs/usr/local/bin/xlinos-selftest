@@ -13,7 +13,7 @@ case $(uname -r) in *-xlin) ok "running an Xlin kernel" ;; *) bad "not an Xlin k
 chk "booted via archiso label" grep -q archisolabel= /proc/cmdline
 [ "$(findmnt -no FSTYPE /)" = overlay ] && ok "root is an overlay on the squashfs" || bad "root is $(findmnt -no FSTYPE /)"
 chk "os-release is XlinOS" grep -q '^ID=xlinos' /etc/os-release
-for b in iwctl bluetoothctl lspci lsusb dmidecode iw nvme aa-status brightnessctl xlinos-hwreport alsamixer; do chk "binary $b" bash -c "command -v $b"; done
+for b in iwctl bluetoothctl lspci lsusb dmidecode iw nvme aa-status brightnessctl xlinos-hwreport alsamixer xlin jq; do chk "binary $b" bash -c "command -v $b"; done
 chk "iwlwifi firmware present" bash -c 'ls /usr/lib/firmware/iwlwifi-* >/dev/null'
 chk "ath10k firmware present" bash -c 'ls /usr/lib/firmware/ath10k/QCA6174 >/dev/null'
 chk "regulatory.db present" bash -c 'ls /usr/lib/firmware/regulatory.db*'
@@ -23,6 +23,18 @@ chk "module load: loop" modprobe loop
 chk "AppArmor is an active LSM" bash -c 'tr "," "\n" </sys/kernel/security/lsm | grep -qx apparmor'
 chk "THP default is madvise" bash -c 'grep -q "\[madvise\]" /sys/kernel/mm/transparent_hugepage/enabled'
 chk "hardware report runs" bash -c 'xlinos-hwreport /tmp | grep -q written'
+# The Xlin CLI (Stage 2): the manual, the version, and a machine-readable health check of this running system.
+chk "xlin prints the manual" bash -c 'xlin | grep -q "4. THE XLIN COMMANDS"'
+chk "xlin --version" bash -c 'xlin --version | grep -q "^xlin "'
+chk "xlin system info reports the Xlin kernel" bash -c 'xlin system info --json | jq -e ".kernel.is_xlin == true and .os.id == \"xlinos\""'
+chk "xlin process list includes this shell" bash -c 'xlin process list --json | jq -e --argjson p "$$" "[.processes[].pid] | index(\$p) != null"'
+doctor_json=$(timeout 60 xlin doctor --json 2>&1); doctor_rc=$?
+if [ "$doctor_rc" -eq 0 ] && printf '%s' "$doctor_json" | jq -e '.schema == 1 and .command == "doctor" and .summary.error == 0' >/dev/null 2>&1; then
+	ok "xlin doctor --json exits 0 with valid JSON and no errors"
+else
+	bad "xlin doctor --json (exit $doctor_rc)"; printf '%s\n' "$doctor_json" | head -40
+fi
+xlin doctor 2>&1 | sed 's/^/XLINOS-SELFTEST: doctor: /'
 failed=$(systemctl --failed --no-legend --plain | awk '{print $1}')
 if [ -z "$failed" ]; then ok "no failed units"; else bad "failed units: $(echo $failed)"; systemctl status $failed --no-pager 2>&1 | head -40; fi
 echo "XLINOS-SELFTEST: DONE failures=$fail"
