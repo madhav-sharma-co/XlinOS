@@ -4,12 +4,14 @@
 #
 # Build the XlinOS live ISO: an Arch Linux userspace on the pinned Xlin kernel, UEFI boot with systemd-boot.
 # Run as root inside an Arch Linux container (needs: arch-install-scripts squashfs-tools libisoburn mtools dosfstools).
-# Usage: build-live-iso.sh KERNEL_PKG_DIR OUT_DIR
+# Usage: build-live-iso.sh KERNEL_PKG_DIR OUT_DIR XLIN_BINARY
+#   XLIN_BINARY is the release build of the Xlin CLI (cargo build --release; see .github/workflows/live-iso.yml).
 #   Produces OUT_DIR/xlinos-live-x86_64.iso (the image) and OUT_DIR/xlinos-selftest-x86_64.iso (identical, except
 #   that its boot entry adds the serial console and the self-test; used by CI only).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PKG=$(realpath "${1:?kernel package dir}"); OUT=$(realpath -m "${2:?output dir}")
+XLIN_BIN=$(realpath "${3:?path to the xlin binary (cargo build --release)}"); [ -x "$XLIN_BIN" ] || { echo "$XLIN_BIN is not an executable file" >&2; exit 2; }
 W=${WORKDIR:-/var/tmp/xlinos-build}
 rel=$(sed -n 's/^xlin_kernel_release=//p' "$PKG/SOURCE-PIN.txt"); [ -n "$rel" ] || { echo "no kernel release in SOURCE-PIN.txt" >&2; exit 2; }
 echo "== XlinOS live ISO for Xlin $rel"
@@ -31,6 +33,16 @@ install -Dm644 "$PKG/config-$rel" "$R/usr/lib/modules/$rel/config"
 
 echo "== XlinOS configuration"
 cp -a "$ROOT/profiles/x86_64/airootfs/." "$R/"
+
+echo "== the xlin CLI"
+# The binary must run on this userspace; its manual is embedded in it (xlin with no arguments prints it).
+xlin_version=$("$XLIN_BIN" --version) || { echo "the xlin binary does not run in the build container" >&2; exit 1; }
+"$XLIN_BIN" | grep -q '4. THE XLIN COMMANDS' || { echo "the xlin manual is missing from the binary" >&2; exit 1; }
+install -Dm755 "$XLIN_BIN" "$R/usr/bin/xlin"
+install -d "$R/usr/share/doc/xlin" "$R/usr/share/licenses/xlin"
+"$XLIN_BIN" >"$R/usr/share/doc/xlin/MANUAL.txt"
+install -m644 "$ROOT/crates/LICENSE-MIT" "$ROOT/crates/LICENSE-APACHE" "$R/usr/share/licenses/xlin/"
+echo "installed: $xlin_version"
 cat >"$R/usr/lib/os-release" <<EOF
 NAME="XlinOS"
 PRETTY_NAME="XlinOS live (test image, Xlin $rel)"
@@ -90,6 +102,8 @@ make_iso xlinos-selftest-x86_64 "console=ttyS0,115200 xlinos.selftest"
 {
 	echo "xlinos_image=live-test"
 	echo "xlin_kernel_release=$rel"
+	echo "xlin_cli=$xlin_version"
+	echo "xlin_cli_sha256=$(sha256sum "$XLIN_BIN" | cut -d' ' -f1)"
 	sed -n 's/^xlin_repository_commit=/xlin_repository_commit=/p;s/^upstream_commit=/upstream_commit=/p;s/^config_sha256=/config_sha256=/p' "$PKG/SOURCE-PIN.txt"
 	echo "arch_package_count=$(wc -l <"$OUT/package-list.txt")"
 	echo "iso_sha256=$(cut -d' ' -f1 "$OUT/xlinos-live-x86_64.iso.sha256")"

@@ -1,6 +1,6 @@
 name: Live ISO
 
-# Builds the XlinOS live test image on the pinned Xlin kernel and boots it in QEMU + OVMF.
+# Builds the XlinOS live test image (pinned Xlin kernel + the xlin CLI built here) and boots it in QEMU + OVMF.
 # The ISO is a private CI artifact for the maintainer's laptop test. It is never published.
 on:
   push:
@@ -34,12 +34,19 @@ jobs:
           sudo apt-get install -y --no-install-recommends zstd qemu-system-x86 ovmf
       - name: Verify the kernel package against the pin
         run: scripts/verify-kernel-package.sh kernel-download kernel-verified
+      - name: Build the xlin CLI (pinned toolchain, no external crates)
+        run: |
+          channel=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' rust-toolchain.toml)
+          rustup toolchain install "$channel" --profile minimal
+          rustup default "$channel"
+          cargo build --release --locked -p xlin-cli
+          target/release/xlin --version
       - name: Build the ISO in an Arch Linux container
         run: |
           mkdir -p out
           docker run --rm --privileged -v "$PWD:/work" -w /work archlinux:latest bash -euxc '
             pacman -Syu --noconfirm --needed arch-install-scripts squashfs-tools libisoburn mtools dosfstools zstd bc
-            scripts/build-live-iso.sh kernel-verified/pkg out'
+            scripts/build-live-iso.sh kernel-verified/pkg out target/release/xlin'
           ls -l out
       - name: Boot the self-test ISO (UEFI, QEMU)
         run: tests/boot-live-iso.sh out/xlinos-selftest-x86_64.iso out/boot-serial.log

@@ -49,7 +49,7 @@ The ISO build needs root and an Arch container and is run by CI; do not run it o
 - Artifacts keep short retention; images are never published automatically.
 - A failing gate is never loosened to get a green run; the cause is explained in the pull request.
 - The `Rust CLI` workflow (`.github/workflows/rust.yml`) runs `fmt`, `clippy -D warnings`, `cargo test` as an unprivileged user, a release build and the real binary on the runner, on pushes and pull requests. The "licence check" is currently a check that the dependency tree has **no external crates** (`cargo metadata`); a full licence-inventory check becomes necessary only when a third-party crate is added.
-- Not yet done: `xlin` is not tested inside the booted XlinOS image (shipping it in the ISO is Stage 2), and the Xlin kernel pin is still the expiring CI artifact (see [MASTER-ARCHITECTURE.md](MASTER-ARCHITECTURE.md)); the `v1.0.0` release asset could not be fetched or SHA-256 verified from the Stage 1 session.
+- Stage 2 (this branch): `xlin` is built in the `Live ISO` workflow and installed in the image, and the boot self-test checks it. This is booted in QEMU + OVMF in CI only: it is not a physical-hardware test. The Xlin kernel pin is still the expiring CI artifact (see [MASTER-ARCHITECTURE.md](MASTER-ARCHITECTURE.md)); the `v1.0.0` release asset could not be fetched or SHA-256 verified from the Stage 1 session.
 
 ## 5. Reproducibility
 

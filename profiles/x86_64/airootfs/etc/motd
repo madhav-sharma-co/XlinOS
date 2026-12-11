@@ -2,6 +2,7 @@
   XlinOS live (test image) on the Xlin kernel. Not for production use.
   Everything is in RAM; nothing is written to the disks unless you do it.
 
+  System tools:  xlin   (manual, then: xlin doctor, xlin system info)
   Hardware report (send this back):  xlinos-hwreport            (or: xlinos-hwreport /path/to/usb-mount)
   Wi-Fi:       iwctl  ->  station wlan0 scan ; station wlan0 get-networks ; station wlan0 connect SSID
   Bluetooth:   bluetoothctl  ->  power on ; scan on
