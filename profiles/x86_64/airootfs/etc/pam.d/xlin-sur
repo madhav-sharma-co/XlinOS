@@ -1,0 +1,9 @@
+#%PAM-1.0
+# SUR (root) credential. The account checked is "sur", a credential account whose password is the SUR
+# password: it is neither root's login password nor any SUS password. Decision S4: 3 failures lock it for
+# 10 minutes.
+auth      required   pam_faillock.so preauth silent deny=3 unlock_time=600 fail_interval=900
+auth      [success=1 default=bad] pam_unix.so
+auth      [default=die] pam_faillock.so authfail deny=3 unlock_time=600 fail_interval=900
+auth      sufficient pam_faillock.so authsucc deny=3 unlock_time=600 fail_interval=900
+account   required   pam_unix.so

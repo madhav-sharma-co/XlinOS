@@ -4,6 +4,7 @@
 //! Command-line parsing. Written by hand: the grammar is small and this keeps `xlin` free of dependencies.
 
 use std::path::PathBuf;
+use xlin_core::privilege::{Level, Op};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ColorChoice {
@@ -21,6 +22,17 @@ pub struct Options {
     pub quiet: bool,
 }
 
+/// Words that start a privileged command.
+const OP_VERBS: [(&str, &str, &str); 7] = [
+    ("service", "start", "service-start"),
+    ("service", "stop", "service-stop"),
+    ("service", "restart", "service-restart"),
+    ("user", "create", "user-create"),
+    ("user", "lock", "user-lock"),
+    ("user", "delete", "user-delete"),
+    ("hostname", "set", "hostname-set"),
+];
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
     /// `xlin` with no arguments: the complete manual.
@@ -34,6 +46,19 @@ pub enum Command {
     ServiceList {
         failed: bool,
     },
+    /// `xlin sus login`, `xlin sur login`.
+    Login {
+        level: Level,
+        password_stdin: bool,
+    },
+    /// `xlin sus logout`, `xlin sur logout`.
+    Logout(Level),
+    /// `xlin sus status`, `xlin sur status`.
+    SessionStatus(Level),
+    /// `xlin prompt`: the privilege symbol for the shell prompt.
+    Prompt,
+    /// A privileged operation, done by the helper.
+    Privileged(Op),
     ProcessList,
     SecurityStatus,
     Doctor,
@@ -96,6 +121,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<(Options, Command
     };
     let mut words: Vec<String> = Vec::new();
     let (mut want_help, mut want_version, mut failed) = (false, false, false);
+    let mut password_stdin = false;
 
     let mut rest = args.into_iter();
     while let Some(arg) = rest.next() {
@@ -109,6 +135,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<(Options, Command
             "--help" | "-h" => want_help = true,
             "--version" => want_version = true,
             "--failed" => failed = true,
+            "--password-stdin" => password_stdin = true,
             "--color" => {
                 opts.color = match value_of("--color", inline.as_deref(), &mut rest)?.as_str() {
                     "auto" => ColorChoice::Auto,
@@ -181,7 +208,72 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<(Options, Command
         return Err(message("--failed only works with 'xlin service list'"));
     }
 
+    if password_stdin && !(matches!(area, "sus" | "sur") && verb == Some("login")) {
+        return Err(message(
+            "--password-stdin only works with 'xlin sus login' and 'xlin sur login'",
+        ));
+    }
+    // The password is never a command-line argument: a command line is visible to every user.
+    if let Some((_, _, op)) = OP_VERBS
+        .iter()
+        .find(|(a, v, _)| *a == area && Some(*v) == verb)
+    {
+        return match extra {
+            1 => Op::parse(op, Some(&words[2]))
+                .map(|op| (opts, Command::Privileged(op)))
+                .map_err(message),
+            _ => Err(message(format!(
+                "'xlin {area} {}' needs exactly one name",
+                verb.unwrap_or("")
+            ))),
+        };
+    }
+    let level_of = |area: &str| {
+        if area == "sur" {
+            Level::Sur
+        } else {
+            Level::Sus
+        }
+    };
+
     let command = match (area, verb) {
+        ("prompt", None) => Command::Prompt,
+        ("prompt", Some(_)) => return Err(message("'xlin prompt' takes no arguments")),
+        ("sus" | "sur", Some("login")) => {
+            no_extra(&format!("{area} login"))?;
+            Command::Login {
+                level: level_of(area),
+                password_stdin,
+            }
+        }
+        ("sus" | "sur", Some("logout")) => {
+            no_extra(&format!("{area} logout"))?;
+            Command::Logout(level_of(area))
+        }
+        ("sus" | "sur", Some("status")) => {
+            no_extra(&format!("{area} status"))?;
+            Command::SessionStatus(level_of(area))
+        }
+        ("sus" | "sur", None) => {
+            return Err(message(format!(
+                "'xlin {area}' needs a command: login, logout or status"
+            )))
+        }
+        ("sus" | "sur", Some(v)) => {
+            return Err(message(format!(
+                "unknown command 'xlin {area} {v}'. Try: xlin help {area}"
+            )))
+        }
+        ("log", Some("show")) => match extra {
+            0 => Command::Privileged(Op::LogShow(None)),
+            1 => Command::Privileged(Op::parse("log-show", Some(&words[2])).map_err(message)?),
+            _ => return Err(message("'xlin log show' takes at most one service name")),
+        },
+        ("log", _) => return Err(message("the only log command is: xlin log show [SERVICE]")),
+        ("system", Some("reboot")) => {
+            no_extra("system reboot")?;
+            Command::Privileged(Op::SystemReboot)
+        }
         ("doctor", None) => Command::Doctor,
         ("doctor", Some(_)) => return Err(message("'xlin doctor' takes no arguments")),
         ("system", Some("info")) => {

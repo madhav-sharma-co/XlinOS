@@ -84,7 +84,7 @@ Preferred commands (maintainer-confirmed names), all read-only, over real data s
 | `xlin security status` | `/sys/kernel/security/lsm`, `/sys/module/apparmor/parameters/enabled`, lockdown file, `/proc/sys/kernel/*` hardening values | active LSMs and kernel hardening state; missing files reported as "unavailable" |
 | `xlin doctor` | the above, plus failed units, disk free space, kernel taint flag | prints a checklist; each line `ok`, `warning` or `error` with the evidence |
 
-Explicitly **not** in 0.1: any mutating command, SUS or SUR elevation, `xlin config`, killing or signalling processes, starting or stopping services, networking changes, shell completions, localisation, and anything about packages.
+Explicitly **not** in 0.1 (the mutating and elevation commands arrived in Stage 3, see section 9): any mutating command, SUS or SUR elevation, `xlin config`, killing or signalling processes, starting or stopping services, networking changes, shell completions, localisation, and anything about packages.
 
 ### Out of scope for `xlin` permanently
 
@@ -128,7 +128,7 @@ The prompt is a shell prompt, not part of the `xlin` binary. It is shipped as a 
 | SUS administrator | `◆` | `admin@xlin ~/docs ◆` |
 | SUR root | `!` | `root@xlin ~/docs !` |
 
-Rules: user name from the effective user; host name is the system host name (default `xlin`); the directory is `$PWD` with `$HOME` replaced by `~`; the symbol is chosen from the effective identity, never from a variable the user can set; colour only when the terminal supports it, otherwise the same text with no escape codes; non-UTF-8 terminals fall back to `>`, `*` and `#`. How SUS is detected is **Unresolved** (see [SECURITY-ARCHITECTURE.md](SECURITY-ARCHITECTURE.md)).
+Rules: user name from the effective user; host name is the system host name (default `xlin`); the directory is `$PWD` with `$HOME` replaced by `~`; the symbol is chosen from the effective identity, never from a variable the user can set; colour only when the terminal supports it, otherwise the same text with no escape codes; non-UTF-8 terminals fall back to `>`, `*` and `#`. The symbol comes from `xlin prompt`, which shows `◆` or `!` only while a verified session exists (see section 9 and [SECURITY-ARCHITECTURE.md](SECURITY-ARCHITECTURE.md) section 4a). Snippet: `PS1='\u@\h \w $(xlin prompt) '`.
 
 ## 7. Testing requirements
 
@@ -144,4 +144,20 @@ Rules: user name from the effective user; host name is the system host name (def
 - Whether kernel-level detail beyond `xlin system info` needs its own area later (for example `xlin kernel info`).
 - Whether `xlin config` reads `/etc/xlin/` (layout undecided, MASTER-ARCHITECTURE U4).
 - Manual source format (plain text versus a Markdown subset rendered at build time) and the translation plan (English first; the earlier XlinOS installer work shipped five languages).
-- How `xlin user info` reports the SUS level before the SUS mechanism exists (it must show "not available", not guess).
+- (Resolved in Stage 3) `xlin user info` reports the privilege level and the SUS and SUR session states from verified session files.
+
+## 9. Privileged commands (Stage 3)
+
+| Command | Needs | Notes |
+|---|---|---|
+| `xlin prompt` | nothing | prints `❯`, `◆` or `!` (ASCII `>`, `+`, `!` when `TERM=dumb` or the locale is not UTF-8); JSON `{level, symbol}` |
+| `xlin sus login`, `xlin sur login` | membership of `xlin-admin` and the level's password | password prompt with echo off, or `--password-stdin`; a password is never accepted as an argument |
+| `xlin sus logout`, `xlin sur logout` | an active session | ends the session |
+| `xlin sus status`, `xlin sur status` | nothing | JSON `{active, seconds_left}` |
+| `xlin service start|stop|restart NAME` | SUS | |
+| `xlin log show [SERVICE]` | SUS | reads all logs |
+| `xlin user create NAME`, `xlin user lock NAME` | SUS | system accounts refused for lock |
+| `xlin hostname set NAME` | SUS | |
+| `xlin user delete NAME`, `xlin system reboot` | SUR | |
+
+Exit codes: 0 done, 1 failed, 2 usage, 3 not allowed (no session, wrong password, not in `xlin-admin`, locked out), 4 the helper is not running or `--root` was used. `xlin user info --json` now carries `privilege: {level: user|sus|sur|root, sus: active|inactive, sur: active|inactive}`. None of these commands touch packages.

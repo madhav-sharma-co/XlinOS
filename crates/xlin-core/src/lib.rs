@@ -15,6 +15,7 @@ pub mod doctor;
 pub mod error;
 pub mod hardware;
 pub mod json;
+pub mod privilege;
 pub mod process;
 pub mod root;
 pub mod security;

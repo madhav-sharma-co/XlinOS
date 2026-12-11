@@ -150,7 +150,9 @@ mod tests {
         }
         assert!(TEXT.contains("SUS"));
         assert!(TEXT.contains("SUR"));
-        assert!(TEXT.contains("NOT AVAILABLE IN THIS VERSION"));
+        assert!(!TEXT.contains("NOT AVAILABLE IN THIS VERSION"));
+        assert!(TEXT.contains("xlin-admin"));
+        assert!(TEXT.contains("15 minutes"));
         assert!(TEXT.contains("xpm is not available in this version"));
         assert!(TEXT.contains(&UsageError::Packages.text()));
     }

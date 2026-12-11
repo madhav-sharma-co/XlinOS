@@ -6,12 +6,14 @@
 # Run as root inside an Arch Linux container (needs: arch-install-scripts squashfs-tools libisoburn mtools dosfstools).
 # Usage: build-live-iso.sh KERNEL_PKG_DIR OUT_DIR XLIN_BINARY
 #   XLIN_BINARY is the release build of the Xlin CLI (cargo build --release; see .github/workflows/live-iso.yml).
+#   The privileged helper (xlin-privd) must be next to it; both come from the same build.
 #   Produces OUT_DIR/xlinos-live-x86_64.iso (the image) and OUT_DIR/xlinos-selftest-x86_64.iso (identical, except
 #   that its boot entry adds the serial console and the self-test; used by CI only).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PKG=$(realpath "${1:?kernel package dir}"); OUT=$(realpath -m "${2:?output dir}")
 XLIN_BIN=$(realpath "${3:?path to the xlin binary (cargo build --release)}"); [ -x "$XLIN_BIN" ] || { echo "$XLIN_BIN is not an executable file" >&2; exit 2; }
+PRIVD_BIN="$(dirname "$XLIN_BIN")/xlin-privd"; [ -x "$PRIVD_BIN" ] || { echo "$PRIVD_BIN is not an executable file" >&2; exit 2; }
 W=${WORKDIR:-/var/tmp/xlinos-build}
 rel=$(sed -n 's/^xlin_kernel_release=//p' "$PKG/SOURCE-PIN.txt"); [ -n "$rel" ] || { echo "no kernel release in SOURCE-PIN.txt" >&2; exit 2; }
 echo "== XlinOS live ISO for Xlin $rel"
@@ -42,6 +44,9 @@ install -Dm755 "$XLIN_BIN" "$R/usr/bin/xlin"
 install -d "$R/usr/share/doc/xlin" "$R/usr/share/licenses/xlin"
 "$XLIN_BIN" >"$R/usr/share/doc/xlin/MANUAL.txt"
 install -m644 "$ROOT/crates/LICENSE-MIT" "$ROOT/crates/LICENSE-APACHE" "$R/usr/share/licenses/xlin/"
+# The privileged helper: a root service that systemd starts for each connection to /run/xlin/privd.sock.
+install -Dm755 "$PRIVD_BIN" "$R/usr/lib/xlin/xlin-privd"
+arch-chroot "$R" /bin/bash -euc 'ldd /usr/lib/xlin/xlin-privd | grep -q "libpam.so.0 => /" || { echo "xlin-privd cannot find PAM in the image" >&2; exit 1; }; ldd /usr/lib/xlin/xlin-privd | { ! grep -q "not found"; }'
 echo "installed: $xlin_version"
 cat >"$R/usr/lib/os-release" <<EOF
 NAME="XlinOS"
@@ -62,7 +67,8 @@ depmod -a $rel
 ln -sf ../usr/share/zoneinfo/UTC /etc/localtime
 echo 'LANG=C.UTF-8' >/etc/locale.conf
 passwd -d root
-systemctl enable iwd.service systemd-networkd.service systemd-resolved.service bluetooth.service apparmor.service xlinos-selftest.service
+groupadd -r xlin-admin
+systemctl enable xlin-privd.socket iwd.service systemd-networkd.service systemd-resolved.service bluetooth.service apparmor.service xlinos-selftest.service
 mkinitcpio -c /etc/mkinitcpio-xlinos.conf -k $rel -g /boot/initramfs-xlinos.img
 "
 ln -sf /run/systemd/resolve/stub-resolv.conf "$R/etc/resolv.conf"
@@ -104,6 +110,7 @@ make_iso xlinos-selftest-x86_64 "console=ttyS0,115200 xlinos.selftest"
 	echo "xlin_kernel_release=$rel"
 	echo "xlin_cli=$xlin_version"
 	echo "xlin_cli_sha256=$(sha256sum "$XLIN_BIN" | cut -d' ' -f1)"
+	echo "xlin_privd_sha256=$(sha256sum "$PRIVD_BIN" | cut -d' ' -f1)"
 	sed -n 's/^xlin_repository_commit=/xlin_repository_commit=/p;s/^upstream_commit=/upstream_commit=/p;s/^config_sha256=/config_sha256=/p' "$PKG/SOURCE-PIN.txt"
 	echo "arch_package_count=$(wc -l <"$OUT/package-list.txt")"
 	echo "iso_sha256=$(cut -d' ' -f1 "$OUT/xlinos-live-x86_64.iso.sha256")"

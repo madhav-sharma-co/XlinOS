@@ -34,12 +34,12 @@ jobs:
           sudo apt-get install -y --no-install-recommends zstd qemu-system-x86 ovmf
       - name: Verify the kernel package against the pin
         run: scripts/verify-kernel-package.sh kernel-download kernel-verified
-      - name: Build the xlin CLI (pinned toolchain, no external crates)
+      - name: Build the xlin CLI and its privileged helper (pinned toolchain, no external crates)
         run: |
           channel=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' rust-toolchain.toml)
           rustup toolchain install "$channel" --profile minimal
           rustup default "$channel"
-          cargo build --release --locked -p xlin-cli
+          cargo build --release --locked -p xlin-cli -p xlin-privd
           target/release/xlin --version
       - name: Build the ISO in an Arch Linux container
         run: |
