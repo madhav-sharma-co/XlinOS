@@ -7,6 +7,8 @@ SPDX-License-Identifier: CC-BY-4.0
 
 Status: **Proposed. XPM does not exist yet and is not part of Stage 0 or Stage 1.** This document fixes the boundary with the Xlin CLI and records the options. The ADR proposing the implementation is open as PR #9 and is not modified here.
 
+The implementation plan is in [XPM-DESIGN.md](XPM-DESIGN.md).
+
 ## 1. Rule
 
 `xpm` is the only interface for installing, removing, searching, querying, updating and upgrading packages, managing repositories and resolving dependencies. `xlin` has no package verbs and no second package manager exists inside it. The Arch `pacman` used by the live test ISO is a build-time tool of the test environment; it is not an XlinOS interface.
