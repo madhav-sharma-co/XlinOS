@@ -27,7 +27,7 @@ Status key: **Exists** (in `main`, runs in CI) or **Planned** (a requirement for
 | Unit tests | `xlin-core` logic against fixture trees | `cargo test` | Exists on the Stage 1 branch |
 | Output golden tests | human and JSON output, colour on and off, JSON schema validation, exit codes | `cargo test` (integration tests) | Exists on the Stage 1 branch |
 | Integration (generic Linux) | the real `xlin` binary on a stock CI runner | GitHub Actions `ubuntu-24.04` | Exists on the Stage 1 branch |
-| Integration (XlinOS image) | `xlin` inside the booted ISO | extend `xlinos-selftest` | Planned |
+| Integration (XlinOS image) | `xlin` and SUS/SUR inside the booted ISO | `xlinos-selftest` | Exists (CI boot test, QEMU only) |
 | Boot tests | kernel + initramfs + systemd + userspace in a VM | QEMU + OVMF | Exists for the live ISO |
 | Hardware tests | drivers on the Dell Latitude 7390 | maintainer, `xlinos-hwreport` | Not done |
 
@@ -61,7 +61,7 @@ This milestone covers **only the Xlin CLI**. It does not produce a bootable oper
 
 1. `crates/xlin-core` and `crates/xlin-cli` exist; `cargo build --release` produces an executable named `xlin`.
 2. Running `xlin` with no arguments exits 0 and displays the complete manual with every section required by [CLI-SPECIFICATION.md](CLI-SPECIFICATION.md) section 3 (command explanations, examples, privilege levels, troubleshooting, directions to XPM). The manual and `xlin help` list the same commands (tested).
-3. `xlin --version`, `xlin help`, `xlin system info`, `xlin hardware info`, `xlin user info`, `xlin service list`, `xlin process list`, `xlin security status` and `xlin doctor` run on a stock Ubuntu CI runner and inside the live ISO, reading real system data (no simulated values).
+3. `xlin --version`, `xlin help`, `xlin system info`, `xlin hardware info`, `xlin user info`, `xlin service list`, `xlin process list`, `xlin security status` and `xlin doctor` run on a stock Ubuntu CI runner and inside the live ISO, reading real system data (no simulated values). The SUS/SUR commands need the root helper and PAM, so they are tested only inside the booted ISO (and by hand on a sandbox as root); on the CI runner they are tested for usage errors, exit 4 without the helper, and the prompt.
 4. Every data command has `--json`; the JSON is validated against a schema in tests.
 5. `NO_COLOR`, non-TTY output and `--color never` produce no escape codes (tested).
 6. No command writes to the system; a test runs the binary as an unprivileged user.

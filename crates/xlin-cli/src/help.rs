@@ -13,7 +13,7 @@ pub struct CommandDoc {
     pub summary: &'static str,
 }
 
-pub const COMMANDS: [CommandDoc; 9] = [
+pub const COMMANDS: [CommandDoc; 19] = [
     CommandDoc {
         name: "system info",
         usage: "xlin system info",
@@ -45,6 +45,56 @@ pub const COMMANDS: [CommandDoc; 9] = [
         summary: "active security modules and kernel hardening",
     },
     CommandDoc {
+        name: "prompt",
+        usage: "xlin prompt",
+        summary: "the symbol for your shell prompt: ❯ user, ◆ SUS, ! SUR",
+    },
+    CommandDoc {
+        name: "sus|sur login",
+        usage: "xlin sus|sur login [--password-stdin]",
+        summary: "start a 15-minute administrator (SUS) or root (SUR) session",
+    },
+    CommandDoc {
+        name: "sus|sur logout",
+        usage: "xlin sus|sur logout",
+        summary: "end the SUS or SUR session now",
+    },
+    CommandDoc {
+        name: "sus|sur status",
+        usage: "xlin sus|sur status",
+        summary: "show whether a SUS or SUR session is active",
+    },
+    CommandDoc {
+        name: "service start|stop|restart",
+        usage: "xlin service start|stop|restart NAME",
+        summary: "start, stop or restart a service (needs SUS)",
+    },
+    CommandDoc {
+        name: "log show",
+        usage: "xlin log show [SERVICE]",
+        summary: "the last 200 lines of the system log (needs SUS)",
+    },
+    CommandDoc {
+        name: "user create|lock",
+        usage: "xlin user create|lock NAME",
+        summary: "create a regular account, or lock one (needs SUS)",
+    },
+    CommandDoc {
+        name: "user delete",
+        usage: "xlin user delete NAME",
+        summary: "delete a regular account and its home folder (needs SUR)",
+    },
+    CommandDoc {
+        name: "hostname set",
+        usage: "xlin hostname set NAME",
+        summary: "change the name of this computer (needs SUS)",
+    },
+    CommandDoc {
+        name: "system reboot",
+        usage: "xlin system reboot",
+        summary: "restart the computer (needs SUR)",
+    },
+    CommandDoc {
         name: "doctor",
         usage: "xlin doctor",
         summary: "check the system and explain any problem",
@@ -61,9 +111,20 @@ pub const COMMANDS: [CommandDoc; 9] = [
     },
 ];
 
-pub const AREAS: [&str; 6] = [
-    "system", "hardware", "user", "service", "process", "security",
+pub const AREAS: [&str; 10] = [
+    "system", "hardware", "user", "service", "process", "security", "sus", "sur", "log", "hostname",
 ];
+
+/// Does the command named `name` (for example `sus|sur login`) answer to `area` and `verb`?
+fn answers_to(name: &str, area: &str, verb: Option<&str>) -> bool {
+    match name.split_once(' ') {
+        Some((areas, verbs)) => {
+            areas.split('|').any(|a| a == area)
+                && verb.is_none_or(|v| verbs.split('|').any(|x| x == v))
+        }
+        None => verb.is_none() && name == area,
+    }
+}
 
 pub fn version_line() -> String {
     format!(
@@ -117,15 +178,17 @@ pub fn general(style: &Style) -> String {
 /// Help for `xlin help TOPIC`. `None` when the topic is not known.
 pub fn topic(style: &Style, topic: &str) -> Option<String> {
     let words: Vec<&str> = topic.split_whitespace().collect();
-    let exact = |name: &str| COMMANDS.iter().find(|c| c.name == name);
+    let find = |area: &str, verb: Option<&str>| -> Vec<&CommandDoc> {
+        COMMANDS
+            .iter()
+            .filter(|c| answers_to(c.name, area, verb))
+            .collect()
+    };
 
     let matching: Vec<&CommandDoc> = match words.as_slice() {
-        [area] if AREAS.contains(area) => COMMANDS
-            .iter()
-            .filter(|c| c.name.starts_with(&format!("{area} ")))
-            .collect(),
-        [one] => exact(one).into_iter().collect(),
-        [area, verb] => exact(&format!("{area} {verb}")).into_iter().collect(),
+        [area] if AREAS.contains(area) => find(area, None),
+        [one] => COMMANDS.iter().filter(|c| c.name == *one).collect(),
+        [area, verb] => find(area, Some(verb)),
         _ => Vec::new(),
     };
     if matching.is_empty() {
@@ -168,6 +231,15 @@ mod tests {
         assert!(topic(&PLAIN, "nonsense").is_none());
         assert!(topic(&PLAIN, "system nonsense").is_none());
         assert!(topic(&PLAIN, "install").is_none(), "no package topics");
+        assert!(topic(&PLAIN, "sus").unwrap().contains("xlin sus|sur login"));
+        assert!(topic(&PLAIN, "sur login")
+            .unwrap()
+            .contains("--password-stdin"));
+        assert!(topic(&PLAIN, "service restart")
+            .unwrap()
+            .contains("restart NAME"));
+        assert!(topic(&PLAIN, "prompt").unwrap().contains("xlin prompt"));
+        assert!(topic(&PLAIN, "user delete").unwrap().contains("SUR"));
     }
 
     #[test]

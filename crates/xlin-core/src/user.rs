@@ -24,8 +24,8 @@ pub struct GroupEntry {
     pub members: Vec<String>,
 }
 
-/// What the account may do at this point in XlinOS. The SUS administrator level is not implemented
-/// in this version, so it is reported as unavailable instead of being guessed.
+/// What kind of account this is. Whether an administrator (SUS) or root (SUR) elevation is active right
+/// now is a separate fact: see `sus_remaining` and `sur_remaining`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Privilege {
     User,
@@ -53,6 +53,33 @@ pub struct UserInfo {
     /// Group names; a group without a name is shown as its number.
     pub groups: Vec<String>,
     pub privilege: Privilege,
+    /// Seconds left in this account's SUS session, if one is active.
+    pub sus_remaining: Option<u64>,
+    /// Seconds left in this account's SUR session, if one is active.
+    pub sur_remaining: Option<u64>,
+}
+
+impl UserInfo {
+    /// The level to show: `user`, `sus`, `sur` or `root` (the root account itself).
+    pub fn level_name(&self) -> &'static str {
+        if self.privilege == Privilege::Root {
+            "root"
+        } else if self.sur_remaining.is_some() {
+            "sur"
+        } else if self.sus_remaining.is_some() {
+            "sus"
+        } else {
+            "user"
+        }
+    }
+}
+
+fn sessions(root: &Root, uid: u32) -> (Option<u64>, Option<u64>) {
+    let at = crate::privilege::now();
+    (
+        crate::privilege::session_remaining(root, uid, crate::privilege::Level::Sus, at),
+        crate::privilege::session_remaining(root, uid, crate::privilege::Level::Sur, at),
+    )
 }
 
 pub fn parse_passwd(text: &str) -> Vec<PasswdEntry> {
@@ -163,6 +190,8 @@ pub fn info(root: &Root, name: Option<&str>) -> Result<UserInfo> {
                 } else {
                     Privilege::User
                 },
+                sus_remaining: sessions(root, entry.uid).0,
+                sur_remaining: sessions(root, entry.uid).1,
             })
         }
         None => {
@@ -193,8 +222,18 @@ pub fn info(root: &Root, name: Option<&str>) -> Result<UserInfo> {
                 } else {
                     Privilege::User
                 },
+                sus_remaining: sessions(root, uid).0,
+                sur_remaining: sessions(root, uid).1,
             })
         }
+    }
+}
+
+fn session_word(remaining: Option<u64>) -> &'static str {
+    if remaining.is_some() {
+        "active"
+    } else {
+        "inactive"
     }
 }
 
@@ -216,8 +255,9 @@ impl ToJson for UserInfo {
             (
                 "privilege",
                 Json::obj(vec![
-                    ("level", Json::str(self.privilege.as_str())),
-                    ("sus", Json::str("unavailable")),
+                    ("level", Json::str(self.level_name())),
+                    ("sus", Json::str(session_word(self.sus_remaining))),
+                    ("sur", Json::str(session_word(self.sur_remaining))),
                 ]),
             ),
         ])
@@ -311,9 +351,10 @@ mod tests {
     }
 
     #[test]
-    fn json_reports_sus_as_unavailable() {
+    fn json_reports_sessions_as_inactive_without_a_session_file() {
         let text = info(&fixture(), None).unwrap().to_json().render();
         assert!(text.contains("\"level\": \"user\""));
-        assert!(text.contains("\"sus\": \"unavailable\""));
+        assert!(text.contains("\"sus\": \"inactive\""));
+        assert!(text.contains("\"sur\": \"inactive\""));
     }
 }

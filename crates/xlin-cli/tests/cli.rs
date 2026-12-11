@@ -18,7 +18,7 @@ const FIXTURE: &str = concat!(
     "/../xlin-core/tests/fixtures/xlinos-live"
 );
 const MANUAL: &str = include_str!("../src/manual.txt");
-const JSON_COMMANDS: [&str; 7] = [
+const JSON_COMMANDS: [&str; 10] = [
     "system info",
     "hardware info",
     "user info",
@@ -26,6 +26,9 @@ const JSON_COMMANDS: [&str; 7] = [
     "process list",
     "security status",
     "doctor",
+    "prompt",
+    "sus status",
+    "sur status",
 ];
 
 struct Out {
@@ -39,6 +42,9 @@ fn xlin_env(args: &[&str], env: &[(&str, &str)]) -> Out {
     cmd.args(args)
         .env_remove("NO_COLOR")
         .env_remove("PAGER")
+        .env_remove("LC_ALL")
+        .env_remove("LC_CTYPE")
+        .env("LANG", "C.UTF-8")
         .env("TERM", "xterm");
     for (k, v) in env {
         cmd.env(k, v);
@@ -223,7 +229,8 @@ fn fixture_values_come_through_in_json() {
         panic!()
     };
     assert_eq!(get(&privilege, "level"), J::Str("user".into()));
-    assert_eq!(get(&privilege, "sus"), J::Str("unavailable".into()));
+    assert_eq!(get(&privilege, "sus"), J::Str("inactive".into()));
+    assert_eq!(get(&privilege, "sur"), J::Str("inactive".into()));
 
     let J::Obj(procs) = assert_valid(
         "process list",
@@ -535,4 +542,131 @@ fn host_system_info_matches_the_kernel() {
         .to_string();
     assert!(kernel.contains(&("release".to_string(), J::Str(release.clone()))));
     assert!(kernel.contains(&("is_xlin".to_string(), J::Bool(release.ends_with("-xlin")))));
+}
+
+// ---------------------------------------------------------------- SUS and SUR (Stage 3)
+
+#[test]
+fn prompt_is_the_user_symbol_without_a_session() {
+    let out = on_fixture(&["prompt"]);
+    assert_eq!((out.code, out.stdout.as_str()), (0, "❯\n"));
+    let J::Obj(fields) = assert_valid("prompt", &on_fixture(&["prompt", "--json"]).stdout) else {
+        panic!()
+    };
+    assert!(fields.contains(&("level".to_string(), J::Str("user".into()))));
+}
+
+#[test]
+fn prompt_falls_back_to_plain_symbols_when_the_terminal_or_locale_needs_it() {
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_xlin"));
+    let out = cmd
+        .args(["--root", FIXTURE, "prompt"])
+        .env("TERM", "dumb")
+        .env("LANG", "C.UTF-8")
+        .output()
+        .unwrap();
+    assert_eq!(String::from_utf8_lossy(&out.stdout), ">\n");
+    let out = xlin_env(
+        &["--root", FIXTURE, "prompt"],
+        &[("LANG", "C"), ("LC_ALL", "C")],
+    );
+    assert_eq!(out.stdout, ">\n");
+}
+
+#[test]
+fn the_prompt_cannot_be_changed_with_the_environment() {
+    for (k, v) in [
+        ("XLIN_PRIVILEGE", "sur"),
+        ("XLIN_LEVEL", "sus"),
+        ("PS1", "!"),
+        ("SUDO_USER", "root"),
+        ("USER", "root"),
+    ] {
+        let out = xlin_env(&["--root", FIXTURE, "prompt"], &[(k, v)]);
+        assert_eq!(out.stdout, "❯\n", "{k}={v}");
+    }
+}
+
+#[test]
+fn host_prompt_matches_the_real_identity() {
+    let expected = if effective_uid() == 0 { "!\n" } else { "❯\n" };
+    assert_eq!(xlin(&["prompt"]).stdout, expected);
+}
+
+#[test]
+fn session_status_is_inactive_on_the_fixture() {
+    for level in ["sus", "sur"] {
+        let out = on_fixture(&[level, "status"]);
+        assert_eq!(out.code, 0);
+        assert!(out.stdout.contains("inactive"), "{}", out.stdout);
+    }
+}
+
+#[test]
+fn login_and_privileged_commands_need_the_real_system() {
+    for args in [
+        vec!["sus", "login", "--password-stdin"],
+        vec!["sur", "logout"],
+        vec!["service", "restart", "cron"],
+        vec!["log", "show"],
+        vec!["user", "create", "guest"],
+        vec!["system", "reboot"],
+    ] {
+        let mut all = vec!["--root", FIXTURE];
+        all.extend(&args);
+        let out = xlin(&all);
+        assert_eq!(out.code, 4, "{args:?}: {}", out.stderr);
+        assert!(out.stderr.contains("--root"), "{args:?}: {}", out.stderr);
+    }
+}
+
+#[test]
+fn without_the_helper_privileged_commands_say_so() {
+    if Path::new("/run/xlin/privd.sock").exists() {
+        eprintln!("SKIPPED: the helper is running on this machine");
+        return;
+    }
+    let out = xlin(&["service", "restart", "cron"]);
+    assert_eq!(out.code, 4, "{}", out.stderr);
+    assert!(
+        out.stderr.contains("privileged helper is not running"),
+        "{}",
+        out.stderr
+    );
+}
+
+#[test]
+fn bad_privileged_commands_are_usage_errors() {
+    for args in [
+        vec!["sus"],
+        vec!["sus", "nope"],
+        vec!["sus", "login", "extra"],
+        vec!["sus", "login", "--password", "hunter2"],
+        vec!["service", "restart"],
+        vec!["service", "restart", "a;b"],
+        vec!["service", "restart", "a", "b"],
+        vec!["service", "start", "-x"],
+        vec!["user", "create", "root"],
+        vec!["user", "create", "Bad Name"],
+        vec!["user", "create", "sus-bob"],
+        vec!["hostname", "set", "Bad_Name"],
+        vec!["hostname", "set"],
+        vec!["log", "show", "a b"],
+        vec!["log", "show", "a", "b"],
+        vec!["log", "tail"],
+        vec!["system", "reboot", "now"],
+        vec!["prompt", "extra"],
+        vec!["service", "list", "--password-stdin"],
+    ] {
+        let out = xlin(&args);
+        assert_eq!(out.code, 2, "{args:?}: {}", out.stderr);
+        assert_eq!(out.stdout, "", "{args:?}");
+    }
+}
+
+#[test]
+fn passwords_are_never_accepted_as_arguments() {
+    let out = xlin(&["sus", "login", "--password", "hunter2"]);
+    assert_eq!(out.code, 2);
+    assert!(!out.stderr.contains("hunter2") || out.stderr.contains("unknown option"));
 }

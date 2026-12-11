@@ -1,0 +1,19 @@
+# SPDX-FileCopyrightText: 2026 Axion Co.
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+[package]
+name = "xlin-privd"
+description = "The privileged helper of XlinOS: a socket-activated root service that checks SUS and SUR credentials through PAM and runs a short list of administrator operations."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+build = "build.rs"
+
+[[bin]]
+name = "xlin-privd"
+path = "src/main.rs"
+
+[dependencies]
+xlin-core = { path = "../xlin-core" }

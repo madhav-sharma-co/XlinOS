@@ -331,7 +331,10 @@ pub fn schema_for(command: &str) -> (Ty, &'static str) {
                 ("home", Ty::OptStr),
                 ("shell", Ty::OptStr),
                 ("groups", Ty::Arr(Box::new(Ty::Str))),
-                ("privilege", obj(vec![("level", Ty::Str), ("sus", Ty::Str)])),
+                (
+                    "privilege",
+                    obj(vec![("level", Ty::Str), ("sus", Ty::Str), ("sur", Ty::Str)]),
+                ),
             ],
         ),
         "service list" => report(
@@ -379,6 +382,15 @@ pub fn schema_for(command: &str) -> (Ty, &'static str) {
                 ("hardening", Ty::MapOf(Box::new(Ty::OptStr))),
                 ("unavailable", Ty::MapOf(Box::new(Ty::Str))),
             ],
+        ),
+        "prompt" => report("prompt", vec![("level", Ty::Str), ("symbol", Ty::Str)]),
+        "sus status" | "sur status" => report(
+            if command == "sus status" {
+                "sus status"
+            } else {
+                "sur status"
+            },
+            vec![("active", Ty::Bool), ("seconds_left", Ty::OptUint)],
         ),
         "doctor" => report(
             "doctor",

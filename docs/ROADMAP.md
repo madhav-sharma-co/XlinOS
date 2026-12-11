@@ -16,7 +16,7 @@ Each stage needs maintainer approval before it starts. Statuses are evidence-bas
 | 0 | Documented, reviewable development foundation (this change) | Merged (PR #10) |
 | 1 | **First Xlin CLI milestone:** Rust workspace (`xlin-core`, `xlin`), the full no-argument manual, read-only commands, CI, Xlin v1.0.0 release pin. A CLI milestone only: it does not produce a bootable OS | Merged (PR #11). Open: the release-asset pin (see Stage 2) |
 | 2 | CLI in the image: `xlin` and its manual shipped in the live ISO, self-test extended, prompt snippet | In review: Stage 2 pull request. `xlin` + manual in the ISO and the self-test extension are done; the prompt snippet and the release-asset pin are not (asset not reachable and no SHA-256 available to the session) |
-| 3 | Security model design and first implementation: SUS/SUR over PAM, separate credentials, tests | Not started; blocked by decisions S1 to S4 |
+| 3 | Security model design and first implementation: SUS/SUR over PAM, separate credentials, tests | In review: Stage 3 pull request (stacked on Stage 2). Decisions S1 to S4 and S8 taken; `xlin-privd`, PAM services, `xlin sus|sur` commands, VM tests and threat model written. Not done: real credential provisioning (S9), recovery (S6) |
 | 4 | XPM: pin, build, rename (ADR-0001 X0 to X2) | Not started; blocked by decision U2 |
 | 5 | Source-built base: scripted LFS-method rootfs boots with the Xlin kernel (X3) | Not started |
 | 6 | Self-hosting packages, keyring, hardware userspace (X4 to X6) | Not started |
@@ -40,7 +40,7 @@ The ISO build includes the `xlin` binary and its manual built in CI; `xlinos-sel
 
 ### Stage 3 acceptance criteria
 
-[SECURITY-ARCHITECTURE.md](SECURITY-ARCHITECTURE.md) section 9.
+[SECURITY-ARCHITECTURE.md](SECURITY-ARCHITECTURE.md) section 9. Evidence is in the Stage 3 pull request: local runs and the CI boot test lines `XLINOS-SELFTEST` for SUS and SUR.
 
 ### Stages 4 to 7 acceptance criteria
 

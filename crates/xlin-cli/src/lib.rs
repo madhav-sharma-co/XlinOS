@@ -11,13 +11,15 @@
 pub mod args;
 pub mod help;
 pub mod manual;
+pub mod privileged;
 pub mod render;
 pub mod style;
 
 use args::{Command, Options, UsageError};
 use std::io::{self, IsTerminal, Write};
 use style::Style;
-use xlin_core::json::ToJson;
+use xlin_core::json::{Json, ToJson};
+use xlin_core::privilege::{self, Request, Response};
 use xlin_core::{doctor, hardware, process, security, service, system, user, Error, Root};
 
 /// Writes to stdout; a closed pipe (`xlin process list | head`) is not an error.
@@ -50,6 +52,52 @@ fn show(
         emit(&format!("{}\n", json().render()))
     } else {
         emit(&human())
+    }
+}
+
+/// True when the prompt symbol should be plain ASCII: a terminal that cannot show symbols or a locale
+/// that is not UTF-8. This changes only how the level is drawn, never which level it is.
+fn plain_prompt() -> bool {
+    let term_dumb = std::env::var("TERM").is_ok_and(|t| t == "dumb");
+    let locale = ["LC_ALL", "LC_CTYPE", "LANG"]
+        .iter()
+        .find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty()))
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    term_dumb || !(locale.contains("utf-8") || locale.contains("utf8"))
+}
+
+/// Prints the helper's answer and returns the exit code: 0 done, 3 not allowed, 1 failed.
+fn report(opts: &Options, err_style: &Style, answer: Result<Response, Error>, what: &str) -> i32 {
+    match answer {
+        Ok(Response::Ok(body)) => {
+            let _ = what;
+            let text = if body.is_empty() || body.ends_with('\n') {
+                body
+            } else {
+                format!("{body}\n")
+            };
+            if opts.json {
+                let json = Json::obj(vec![
+                    ("schema", Json::Uint(xlin_core::JSON_SCHEMA)),
+                    ("command", Json::str(what)),
+                    ("ok", Json::Bool(true)),
+                    ("output", Json::str(&text)),
+                ]);
+                emit(&format!("{}\n", json.render()))
+            } else {
+                emit(&text)
+            }
+        }
+        Ok(Response::Denied(why)) => {
+            eprintln!("xlin: {} permission denied: {why}", err_style.red("error:"));
+            3
+        }
+        Ok(Response::Error(why)) => {
+            eprintln!("xlin: {} {why}", err_style.red("error:"));
+            1
+        }
+        Err(e) => fail(err_style, &e),
     }
 }
 
@@ -133,6 +181,108 @@ pub fn run(args: Vec<String>) -> i32 {
                 &opts,
                 || render::security_status(&style, &status),
                 || status.to_json(),
+            )
+        }
+        Command::Prompt => {
+            let level = match privilege::own_ids(&root) {
+                Some((uid, euid)) => privilege::prompt_level(&root, uid, euid, privilege::now()),
+                // If the identity cannot be read, never show more privilege than a normal user has.
+                None => privilege::PromptLevel::User,
+            };
+            let symbol = if plain_prompt() {
+                level.ascii()
+            } else {
+                level.symbol()
+            };
+            show(
+                &opts,
+                || format!("{symbol}\n"),
+                || {
+                    Json::obj(vec![
+                        ("schema", Json::Uint(xlin_core::JSON_SCHEMA)),
+                        ("command", Json::str("prompt")),
+                        ("level", Json::str(level.name())),
+                        ("symbol", Json::str(symbol)),
+                    ])
+                },
+            )
+        }
+        Command::SessionStatus(level) => {
+            let left = match privilege::own_ids(&root) {
+                Some((uid, _)) => {
+                    privilege::session_remaining(&root, uid, *level, privilege::now())
+                }
+                None => None,
+            };
+            show(
+                &opts,
+                || match left {
+                    Some(s) => format!(
+                        "{} session: active, {} min left\n",
+                        level.name().to_uppercase(),
+                        s.div_ceil(60)
+                    ),
+                    None => format!("{} session: inactive\n", level.name().to_uppercase()),
+                },
+                || {
+                    Json::obj(vec![
+                        ("schema", Json::Uint(xlin_core::JSON_SCHEMA)),
+                        ("command", Json::str(format!("{} status", level.name()))),
+                        ("active", Json::Bool(left.is_some())),
+                        ("seconds_left", Json::opt_uint(left)),
+                    ])
+                },
+            )
+        }
+        Command::Login {
+            level,
+            password_stdin,
+        } => {
+            if !root.is_host() {
+                return fail(
+                    &err_style,
+                    &Error::Unsupported("logging in cannot be used with --root".to_string()),
+                );
+            }
+            let password = match privileged::read_password(level.name(), *password_stdin) {
+                Ok(p) => p,
+                Err(e) => return fail(&err_style, &e),
+            };
+            report(
+                &opts,
+                &err_style,
+                privileged::send(&Request::Login(*level), Some(password)),
+                "login",
+            )
+        }
+        Command::Logout(level) => {
+            if !root.is_host() {
+                return fail(
+                    &err_style,
+                    &Error::Unsupported("logging out cannot be used with --root".to_string()),
+                );
+            }
+            report(
+                &opts,
+                &err_style,
+                privileged::send(&Request::Logout(*level), None),
+                "logout",
+            )
+        }
+        Command::Privileged(op) => {
+            if !root.is_host() {
+                return fail(
+                    &err_style,
+                    &Error::Unsupported(
+                        "privileged commands cannot be used with --root".to_string(),
+                    ),
+                );
+            }
+            report(
+                &opts,
+                &err_style,
+                privileged::send(&Request::Op(op.clone()), None),
+                "operation",
             )
         }
         Command::Doctor => {

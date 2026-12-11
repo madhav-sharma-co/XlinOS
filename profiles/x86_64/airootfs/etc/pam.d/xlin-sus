@@ -1,0 +1,9 @@
+#%PAM-1.0
+# SUS (administrator) credential. The account checked is "sus-NAME", a locked-down credential account whose
+# password is the SUS password: it is separate from NAME's login password. Decision S4: 5 failures lock
+# the credential for 10 minutes; every failure is logged by pam_faillock and by xlin-privd.
+auth      required   pam_faillock.so preauth silent deny=5 unlock_time=600 fail_interval=900
+auth      [success=1 default=bad] pam_unix.so
+auth      [default=die] pam_faillock.so authfail deny=5 unlock_time=600 fail_interval=900
+auth      sufficient pam_faillock.so authsucc deny=5 unlock_time=600 fail_interval=900
+account   required   pam_unix.so

@@ -3,7 +3,8 @@
 
 [workspace]
 resolver = "2"
-members = ["crates/xlin-core", "crates/xlin-cli"]
+members = ["crates/xlin-core", "crates/xlin-cli",
+    "crates/xlin-privd"]
 
 [workspace.package]
 version = "0.1.0"

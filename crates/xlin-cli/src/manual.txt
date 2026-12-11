@@ -69,11 +69,21 @@ What each level means:
     ❯  Normal user. You can use and change your own files. You cannot change
        the system. This is the safe level for everyday work.
 
-    ◆  SUS, the administrator. Meant for managing the system with its own
-       separate password. NOT AVAILABLE IN THIS VERSION.
+    ◆  SUS, the administrator. For managing the system: start and stop
+       services, read the system log, create and lock accounts and rename
+       the computer. It has its own password, separate from your login
+       password. It lasts 15 minutes and then ends by itself. It cannot
+       install software; that is xpm's job.
 
     !  SUR, the root user. Full control of the whole computer, including the
-       power to break it. Use it rarely, and only when you know why.
+       power to break it, with its own password. It also lasts 15 minutes.
+       Use it rarely, and only when you know why.
+
+Only members of the group "xlin-admin" can start SUS or SUR. To start a
+session type "xlin sus login" (or "xlin sur login") and enter the password.
+The symbol in your prompt changes while the session lasts. A wrong password
+is refused and logged; after 5 wrong SUS passwords (3 for SUR) that password
+is locked for 10 minutes.
 
 To see which level you are at right now:
 
@@ -85,7 +95,8 @@ To see which level you are at right now:
     Shell             /bin/bash
     Groups            xlin, wheel, users
     Privilege level   normal user
-    SUS administrator not available in this version
+    SUS session       inactive
+    SUR session       inactive
 
 If your terminal cannot show colour or the symbols, the prompt uses plain
 text instead. Colours always mean the same thing: green is success, blue is
@@ -305,6 +316,74 @@ xlin doctor
     $ xlin doctor --quiet
 
 
+xlin prompt
+    Prints the symbol for your prompt: ❯ for a normal user, ◆ while a SUS
+    session is active and ! while a SUR session is active (or you are root).
+    The symbol comes from the system, not from a setting you can change. On
+    a terminal that cannot show the symbols it prints > + ! instead.
+
+    $ xlin prompt
+
+    To use it in your prompt, add this line to ~/.bashrc:
+
+        PS1='\u@\h \w $(xlin prompt) '
+
+xlin sus|sur login [--password-stdin]
+    Starts a SUS (administrator) or SUR (root) session. It asks for the
+    password without showing it. Scripts can pass it on standard input with
+    --password-stdin; it can never be given as an argument, because other
+    users can see arguments. It needs the group "xlin-admin". A wrong
+    password, or a locked password, exits with code 3.
+
+    $ xlin sus login
+    $ xlin sur login
+
+xlin sus|sur logout
+    Ends the session now instead of waiting 15 minutes.
+
+    $ xlin sus logout
+
+xlin sus|sur status
+    Says whether a session is active and how long it has left.
+
+    $ xlin sus status
+
+xlin service start|stop|restart NAME
+    Starts, stops or restarts a service. Needs a SUS session. See which
+    services exist with "xlin service list".
+
+    $ xlin service restart cron
+
+xlin log show [SERVICE]
+    Shows the last 200 lines of the system log, or of one service. Needs a
+    SUS session.
+
+    $ xlin log show
+    $ xlin log show cron
+
+xlin user create|lock NAME
+    Creates a regular account without a password, or locks one so it cannot
+    log in. Needs a SUS session. System accounts cannot be changed.
+
+    $ xlin user create guest
+    $ xlin user lock guest
+
+xlin user delete NAME
+    Deletes a regular account and its home folder. Needs a SUR session,
+    because the files cannot be recovered.
+
+    $ xlin user delete guest
+
+xlin hostname set NAME
+    Changes the name of this computer. Needs a SUS session.
+
+    $ xlin hostname set xlin
+
+xlin system reboot
+    Restarts the computer. Needs a SUR session.
+
+    $ xlin system reboot
+
 Exit codes
     Programs and scripts can check how a command ended:
 
@@ -356,7 +435,9 @@ found.
 "Permission denied"
     You tried something your privilege level does not allow, usually
     changing a file you do not own. Check the owner and permissions with
-    "ls -l". Do not fix it by becoming root unless you are sure.
+    "ls -l". For an xlin command, the message says which session it needs:
+    start it with "xlin sus login" (or "xlin sur login"). Do not fix it by
+    becoming root unless you are sure.
 
 "No such file or directory"
     The name is misspelled or you are in a different folder. Run "pwd" to

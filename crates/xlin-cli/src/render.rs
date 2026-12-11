@@ -10,7 +10,7 @@ use xlin_core::process::Process;
 use xlin_core::security::SecurityStatus;
 use xlin_core::service::ServiceList;
 use xlin_core::system::SystemInfo;
-use xlin_core::user::{Privilege, UserInfo};
+use xlin_core::user::UserInfo;
 use xlin_core::Unavailable;
 
 const LABEL: usize = 18;
@@ -151,6 +151,13 @@ pub fn hardware_info(style: &Style, info: &HardwareInfo) -> String {
     out
 }
 
+fn session_text(remaining: Option<u64>) -> String {
+    match remaining {
+        Some(seconds) => format!("active, {} min left", seconds.div_ceil(60)),
+        None => "inactive".to_string(),
+    }
+}
+
 pub fn user_info(info: &UserInfo) -> String {
     let mut out = String::new();
     let name = match (&info.name, info.is_current) {
@@ -164,12 +171,15 @@ pub fn user_info(info: &UserInfo) -> String {
     out.push_str(&row("Home", &or_unavailable(&info.home)));
     out.push_str(&row("Shell", &or_unavailable(&info.shell)));
     out.push_str(&row("Groups", &info.groups.join(", ")));
-    let level = match info.privilege {
-        Privilege::User => "normal user",
-        Privilege::Root => "root",
+    let level = match info.level_name() {
+        "root" => "root",
+        "sur" => "root (SUR session)",
+        "sus" => "administrator (SUS session)",
+        _ => "normal user",
     };
     out.push_str(&row("Privilege level", level));
-    out.push_str(&row("SUS administrator", "not available in this version"));
+    out.push_str(&row("SUS session", &session_text(info.sus_remaining)));
+    out.push_str(&row("SUR session", &session_text(info.sur_remaining)));
     out
 }
 
@@ -382,7 +392,8 @@ mod tests {
         assert!(text.contains(&row("User", "xlin (you)")));
         assert!(text.contains(&row("Groups", "xlin, wheel, users")));
         assert!(text.contains(&row("Privilege level", "normal user")));
-        assert!(text.contains(&row("SUS administrator", "not available in this version")));
+        assert!(text.contains(&row("SUS session", "inactive")));
+        assert!(text.contains(&row("SUR session", "inactive")));
     }
 
     #[test]

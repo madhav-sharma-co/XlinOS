@@ -13,7 +13,7 @@ case $(uname -r) in *-xlin) ok "running an Xlin kernel" ;; *) bad "not an Xlin k
 chk "booted via archiso label" grep -q archisolabel= /proc/cmdline
 [ "$(findmnt -no FSTYPE /)" = overlay ] && ok "root is an overlay on the squashfs" || bad "root is $(findmnt -no FSTYPE /)"
 chk "os-release is XlinOS" grep -q '^ID=xlinos' /etc/os-release
-for b in iwctl bluetoothctl lspci lsusb dmidecode iw nvme aa-status brightnessctl xlinos-hwreport alsamixer xlin jq; do chk "binary $b" bash -c "command -v $b"; done
+for b in iwctl bluetoothctl lspci lsusb dmidecode iw nvme aa-status brightnessctl xlinos-hwreport alsamixer xlin jq runuser faillock; do chk "binary $b" bash -c "command -v $b"; done
 chk "iwlwifi firmware present" bash -c 'ls /usr/lib/firmware/iwlwifi-* >/dev/null'
 chk "ath10k firmware present" bash -c 'ls /usr/lib/firmware/ath10k/QCA6174 >/dev/null'
 chk "regulatory.db present" bash -c 'ls /usr/lib/firmware/regulatory.db*'
@@ -35,6 +35,76 @@ else
 	bad "xlin doctor --json (exit $doctor_rc)"; printf '%s\n' "$doctor_json" | head -40
 fi
 xlin doctor 2>&1 | sed 's/^/XLINOS-SELFTEST: doctor: /'
+# SUS and SUR (Stage 3). The accounts and passwords below exist only for this test and are removed at the end.
+as() { local u=$1; shift; runuser -u "$u" -- env LANG=C.UTF-8 "$@"; }
+login() { local u=$1 level=$2 pw=$3; printf '%s\n' "$pw" | as "$u" xlin "$level" login --password-stdin; }
+export -f as login
+# expect NAME EXIT-CODE COMMAND: run COMMAND (a string), compare its exit code; the output is kept in $out.
+expect() { local name=$1 want=$2; out=$(timeout 60 bash -c "$3" </dev/null 2>&1); local rc=$?
+	if [ "$rc" -eq "$want" ]; then ok "$name"; else bad "$name (exit $rc, wanted $want): $out"; fi; }
+# journal_has PATTERN: the journal may lag a moment behind the helper.
+journal_has() { local i; for i in 1 2 3 4 5 6; do journalctl -b --no-pager 2>/dev/null | grep -q -- "$1" && return 0; sleep 1; done; return 1; }
+sus_pw=TestSus-9f3a; sur_pw=TestSur-71cd
+for u in tadmin tadmin2 tuser; do useradd -m -s /bin/bash "$u"; done
+usermod -aG xlin-admin tadmin; usermod -aG xlin-admin tadmin2
+for u in tadmin tadmin2; do useradd -r -M -s /usr/bin/nologin "sus-$u"; echo "sus-$u:$sus_pw-$u" | chpasswd; done
+useradd -r -M -s /usr/bin/nologin sur; echo "sur:$sur_pw" | chpasswd
+tuid=$(id -u tuser)
+
+expect "prompt of a normal user works" 0 'as tadmin xlin prompt'
+[ "$out" = "❯" ] && ok "prompt symbol is ❯" || bad "prompt symbol is '$out'"
+expect "no SUS session: a privileged command is denied (exit 3)" 3 'as tadmin xlin service restart systemd-resolved'
+expect "wrong SUS password is denied (exit 3)" 3 'login tadmin sus wrong-password'
+journal_has 'user=tadmin level=sus result=denied' && ok "failed login is in the journal" || bad "failed login missing from the journal"
+expect "non-member of xlin-admin cannot log in even with a right password (exit 3)" 3 "login tuser sus $sus_pw-tadmin"
+journal_has 'user=tuser level=sus result=denied reason=not-in-xlin-admin' && ok "non-member refusal is in the journal" || bad "non-member refusal missing from the journal"
+expect "the SUR password does not open SUS (exit 3)" 3 "login tadmin2 sus $sur_pw"
+expect "right SUS password starts a session" 0 "login tadmin sus $sus_pw-tadmin"
+expect "prompt during SUS works" 0 'as tadmin xlin prompt'
+[ "$out" = "◆" ] && ok "prompt symbol is ◆ during a SUS session" || bad "prompt symbol is '$out' during SUS"
+expect "user info reports the SUS session" 0 'as tadmin xlin user info --json | jq -e ".privilege.level == \"sus\" and .privilege.sus == \"active\""'
+expect "SUS can restart a service" 0 'as tadmin xlin service restart systemd-resolved'
+expect "SUS can create an account" 0 'as tadmin xlin user create ttemp'
+chk "the created account exists" id ttemp
+expect "SUS can read the log" 0 'as tadmin xlin log show systemd-resolved'
+expect "SUS cannot do a SUR operation (exit 3)" 3 'as tadmin xlin user delete ttemp'
+expect "SUS cannot touch a system account (exit 1)" 1 'as tadmin xlin user lock daemon'
+expect "the SUS password does not open SUR (exit 3)" 3 "login tadmin sur $sus_pw-tadmin"
+expect "right SUR password starts a session" 0 "login tadmin sur $sur_pw"
+expect "prompt during SUR works" 0 'as tadmin xlin prompt'
+[ "$out" = "!" ] && ok "prompt symbol is ! during a SUR session" || bad "prompt symbol is '$out' during SUR"
+expect "SUR can delete an account" 0 'as tadmin xlin user delete ttemp'
+id ttemp >/dev/null 2>&1 && bad "the deleted account still exists" || ok "the deleted account is gone"
+expect "SUR logout" 0 'as tadmin xlin sur logout'
+expect "SUS logout" 0 'as tadmin xlin sus logout'
+expect "prompt after logout works" 0 'as tadmin xlin prompt'
+[ "$out" = "❯" ] && ok "prompt symbol is ❯ after logout" || bad "prompt symbol is '$out' after logout"
+expect "after logout a privileged command is denied again (exit 3)" 3 'as tadmin xlin service restart systemd-resolved'
+# The prompt cannot be forged: not with the environment, not with files a user could write, not with an old file.
+expect "environment variables do not change the prompt" 0 'as tuser env XLIN_PRIVILEGE=sur PS1="!" xlin prompt'
+[ "$out" = "❯" ] && ok "environment cannot forge the prompt" || bad "environment forged the prompt: '$out'"
+echo "expires=$(( $(date +%s) + 900 ))" >"/run/xlin/sessions/$tuid.sus"; chown "$tuid" "/run/xlin/sessions/$tuid.sus"
+expect "prompt with a user-owned session file works" 0 'as tuser xlin prompt'
+[ "$out" = "❯" ] && ok "a user-owned session file is not trusted" || bad "a user-owned session file was trusted: '$out'"
+chown root "/run/xlin/sessions/$tuid.sus"; echo "expires=1" >"/run/xlin/sessions/$tuid.sus"
+expect "prompt with an expired session file works" 0 'as tuser xlin prompt'
+[ "$out" = "❯" ] && ok "an expired session does not count" || bad "an expired session counted: '$out'"
+rm -f "/run/xlin/sessions/$tuid.sus"
+expect "a password is not accepted as an argument (exit 2)" 2 'as tadmin xlin sus login --password hunter2'
+# Lockout (decision S4): 5 wrong SUS passwords, then even the right one is refused.
+for i in 1 2 3 4 5; do login tadmin2 sus "wrong-$i" >/dev/null 2>&1; done
+expect "SUS is locked after 5 wrong passwords (exit 3)" 3 "login tadmin2 sus $sus_pw-tadmin2"
+# 3 wrong SUR passwords lock SUR.
+for i in 1 2 3; do login tadmin2 sur "wrong-$i" >/dev/null 2>&1; done
+expect "SUR is locked after 3 wrong passwords (exit 3)" 3 "login tadmin2 sur $sur_pw"
+# No secret ever reaches the journal.
+if journalctl -b --no-pager 2>/dev/null | grep -q -e "$sus_pw" -e "$sur_pw" -e 'wrong-password' -e 'wrong-[1-5]'; then bad "a password reached the journal"; else ok "no password in the journal"; fi
+# Remove the test accounts and passwords.
+rm -f /run/xlin/sessions/*
+for u in tadmin tadmin2 tuser; do userdel -r "$u" >/dev/null 2>&1; done
+for u in sus-tadmin sus-tadmin2 sur; do userdel "$u" >/dev/null 2>&1; done
+rm -rf /run/faillock/* 2>/dev/null
+
 failed=$(systemctl --failed --no-legend --plain | awk '{print $1}')
 if [ -z "$failed" ]; then ok "no failed units"; else bad "failed units: $(echo $failed)"; systemctl status $failed --no-pager 2>&1 | head -40; fi
 echo "XLINOS-SELFTEST: DONE failures=$fail"
