@@ -35,6 +35,16 @@ else
 	bad "xlin doctor --json (exit $doctor_rc)"; printf '%s\n' "$doctor_json" | head -40
 fi
 xlin doctor 2>&1 | sed 's/^/XLINOS-SELFTEST: doctor: /'
+# xpm (Stage 4): the package manager built from the pinned source. Only what a VM can check; no real keyring or repository exists.
+for b in xpm xpm-conf xpm-key xpm-build; do chk "binary $b" bash -c "command -v $b"; done
+chk "xpm --version names Xpm and libxlinpm" bash -c 'xpm --version | grep -q "Xpm v.* - libxlinpm v"'
+chk "xpm has no unresolved libraries" bash -c 'ldd /usr/bin/xpm | { ! grep -q "not found"; }'
+chk "xpm-conf reads the default configuration" bash -c 'xpm-conf --config /etc/xpm.conf | grep -q "^DBPath"'
+mkdir -p /tmp/xr/var/lib/xpm /tmp/xr/var/cache/xpm/pkg; printf 'junk' >/tmp/xr/junk.xpkg.tar
+xpm_out=$(timeout 60 xpm --noconfirm --config /etc/xpm.conf --root /tmp/xr --dbpath /tmp/xr/var/lib/xpm --cachedir /tmp/xr/var/cache/xpm/pkg -U /tmp/xr/junk.xpkg.tar 2>&1); xpm_rc=$?
+if [ "$xpm_rc" -ne 0 ] && printf '%s' "$xpm_out" | grep -qi "error"; then ok "xpm refuses a junk package file (exit $xpm_rc)"; else bad "xpm junk package (exit $xpm_rc): $xpm_out"; fi
+chk "no Arch package tool names in xpm output" bash -c '! xpm --help 2>&1 | grep -qi "pacman"'
+rm -rf /tmp/xr
 # SUS and SUR (Stage 3). The accounts and passwords below exist only for this test and are removed at the end.
 as() { local u=$1; shift; runuser -u "$u" -- env LANG=C.UTF-8 "$@"; }
 login() { local u=$1 level=$2 pw=$3; printf '%s\n' "$pw" | as "$u" xlin "$level" login --password-stdin; }
