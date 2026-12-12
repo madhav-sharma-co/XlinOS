@@ -10,12 +10,15 @@ out=${1:?output dir}
 . "$ROOT/xpm/upstream.env"
 archive="$ROOT/$PACMAN_TAR_XZ"
 [ -s "$archive" ] || { echo "missing $archive" >&2; exit 1; }
-actual=$(xz -dc "$archive" | sha256sum | cut -d' ' -f1)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+xz -dc "$archive" > "$tmp/pacman.tar"
+actual=$(sha256sum "$tmp/pacman.tar" | cut -d' ' -f1)
 echo "pacman tar sha256: $actual"
 [ "$actual" = "$PACMAN_TAR_SHA256" ] || { echo "sha256 differs from xpm/upstream.env ($PACMAN_TAR_SHA256)" >&2; exit 1; }
-commit=$(xz -dc "$archive" | git get-tar-commit-id)
+commit=$(git get-tar-commit-id < "$tmp/pacman.tar")
 [ "$commit" = "$PACMAN_COMMIT" ] || { echo "archive commit $commit differs from the pin ($PACMAN_COMMIT)" >&2; exit 1; }
 mkdir -p "$out"
-xz -dc "$archive" | tar -xf - -C "$out"
+tar -xf "$tmp/pacman.tar" -C "$out"
 [ -f "$out/pacman-$PACMAN_TAG/COPYING" ] || { echo "unexpected archive layout" >&2; exit 1; }
 echo "pacman $PACMAN_VERSION source verified (commit $commit)"
