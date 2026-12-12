@@ -12,8 +12,8 @@ Status: **Design only. No XPM code exists and no pacman source has been fetched.
 | # | Item | State |
 |---|---|---|
 | U2a | Base: fork of pacman (libalpm, makepkg), renamed `xpm` | Working assumption (maintainer proposal 2026-12-06) |
-| U2b | Where the code lives | The owner asked for a subfolder in `Axion-Co/XLIN`. The session cannot push there (the Claude GitHub App is not installed for that organisation). Until that is fixed, only this design is kept in `XlinOS`. The fork must stay in one place, separate from the MIT OR Apache-2.0 Rust code |
-| U2c | Source acquisition | The session cannot reach `gitlab.archlinux.org` or `sources.archlinux.org` (HTTP 403). The owner must attach the official release tarball or allow those hosts. Not circumvented |
+| U2b | Where the code lives | **Decided 2026-12-12: `xpm/` in this repository for now.** The owner had asked for a subfolder in `Axion-Co/XLIN`. The session cannot push there (the Claude GitHub App is not installed for that organisation). Until that is fixed, only this design is kept in `XlinOS`. The fork must stay in one place, separate from the MIT OR Apache-2.0 Rust code |
+| U2c | Source acquisition | **Resolved:** the maintainer attached the pacman 7.1.0 tag archive; pinned in `xpm/upstream.env`. (The session still cannot reach `gitlab.archlinux.org` or `sources.archlinux.org` (HTTP 403). The owner must attach the official release tarball or allow those hosts. Not circumvented.) |
 | U2d | Package file name and format | Open: keep `.pkg.tar.zst` semantics internally, expose `.xpkg.tar.zst`; build recipe `XBUILD` (from ADR-0001) |
 | U2e | Rollback of transactions | Open (snapshot method) |
 

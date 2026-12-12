@@ -1,0 +1,39 @@
+name: XPM source
+
+# X0 and X1: verify the pinned pacman source and build it unmodified with its own test suite.
+# No secrets, read-only token. The result is not an XPM release: nothing is renamed yet.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pacman-unmodified:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    container:
+      image: archlinux:latest
+    steps:
+      - name: Install build tools
+        run: |
+          pacman -Syu --noconfirm --needed base-devel git meson ninja libarchive curl gpgme openssl python fakeroot fakechroot xz
+      - uses: actions/checkout@v4
+      - name: Verify the pinned source (X0)
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          bash scripts/verify-xpm-source.sh "$RUNNER_TEMP/src"
+      - name: Build unmodified (X1)
+        run: |
+          cd "$RUNNER_TEMP/src"/pacman-v*
+          meson setup build
+          ninja -C build
+      - name: Run the upstream test suite (X1)
+        run: |
+          # the suite refuses to run as root
+          useradd -m builder
+          chown -R builder "$RUNNER_TEMP/src"
+          cd "$RUNNER_TEMP/src"/pacman-v*
+          su builder -c 'meson test -C build --print-errorlogs' || { echo "::error::upstream tests failed"; exit 1; }
