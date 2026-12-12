@@ -19,8 +19,14 @@ jobs:
       - uses: actions/checkout@v4
       - name: Free disk space
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL; df -h /
-      - name: Read the kernel pin
-        run: grep -E '^[A-Z_]+=' kernel/xlin-pin.env >>"$GITHUB_ENV"
+      - name: Read the kernel and XPM pins
+        run: grep -E '^[A-Z_]+=' kernel/xlin-pin.env pins/xpm.env | sed 's/^[^:]*://' >>"$GITHUB_ENV"
+      - name: Fetch the pinned XPM source
+        run: |
+          git clone --quiet "https://github.com/$XPM_REPOSITORY" xpm-source
+          git -C xpm-source checkout --quiet "$XPM_COMMIT"
+          [ "$(git -C xpm-source rev-parse HEAD)" = "$XPM_COMMIT" ] || { echo "XPM commit mismatch" >&2; exit 1; }
+          echo "XPM source at $XPM_COMMIT"
       - uses: actions/download-artifact@v4
         with:
           name: ${{ env.XLIN_ARTIFACT }}
@@ -45,8 +51,11 @@ jobs:
         run: |
           mkdir -p out
           docker run --rm --privileged -v "$PWD:/work" -w /work archlinux:latest bash -euxc '
-            pacman -Syu --noconfirm --needed arch-install-scripts squashfs-tools libisoburn mtools dosfstools zstd bc
-            scripts/build-live-iso.sh kernel-verified/pkg out target/release/xlin'
+            pacman -Syu --noconfirm --needed arch-install-scripts squashfs-tools libisoburn mtools dosfstools zstd bc gcc meson ninja pkgconf libarchive curl gpgme openssl python
+            meson setup xpm-build xpm-source/xpm/src --prefix=/usr --sysconfdir=/etc --localstatedir=/var --buildtype=release
+            ninja -C xpm-build
+            rm -rf xpm-stage; DESTDIR=$PWD/xpm-stage meson install -C xpm-build
+            scripts/build-live-iso.sh kernel-verified/pkg out target/release/xlin xpm-stage'
           ls -l out
       - name: Boot the self-test ISO (UEFI, QEMU)
         run: tests/boot-live-iso.sh out/xlinos-selftest-x86_64.iso out/boot-serial.log

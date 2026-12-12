@@ -4,7 +4,8 @@
 #
 # Build the XlinOS live ISO: an Arch Linux userspace on the pinned Xlin kernel, UEFI boot with systemd-boot.
 # Run as root inside an Arch Linux container (needs: arch-install-scripts squashfs-tools libisoburn mtools dosfstools).
-# Usage: build-live-iso.sh KERNEL_PKG_DIR OUT_DIR XLIN_BINARY
+# Usage: build-live-iso.sh KERNEL_PKG_DIR OUT_DIR XLIN_BINARY XPM_STAGE_DIR
+#   XPM_STAGE_DIR is the DESTDIR install of the pinned XPM source (see pins/xpm.env and the workflow).
 #   XLIN_BINARY is the release build of the Xlin CLI (cargo build --release; see .github/workflows/live-iso.yml).
 #   The privileged helper (xlin-privd) must be next to it; both come from the same build.
 #   Produces OUT_DIR/xlinos-live-x86_64.iso (the image) and OUT_DIR/xlinos-selftest-x86_64.iso (identical, except
@@ -13,6 +14,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PKG=$(realpath "${1:?kernel package dir}"); OUT=$(realpath -m "${2:?output dir}")
 XLIN_BIN=$(realpath "${3:?path to the xlin binary (cargo build --release)}"); [ -x "$XLIN_BIN" ] || { echo "$XLIN_BIN is not an executable file" >&2; exit 2; }
+XPM_STAGE=$(realpath "${4:?path to the XPM DESTDIR install}"); [ -x "$XPM_STAGE/usr/bin/xpm" ] || { echo "$XPM_STAGE/usr/bin/xpm is missing" >&2; exit 2; }
 PRIVD_BIN="$(dirname "$XLIN_BIN")/xlin-privd"; [ -x "$PRIVD_BIN" ] || { echo "$PRIVD_BIN is not an executable file" >&2; exit 2; }
 W=${WORKDIR:-/var/tmp/xlinos-build}
 rel=$(sed -n 's/^xlin_kernel_release=//p' "$PKG/SOURCE-PIN.txt"); [ -n "$rel" ] || { echo "no kernel release in SOURCE-PIN.txt" >&2; exit 2; }
@@ -47,6 +49,11 @@ install -m644 "$ROOT/crates/LICENSE-MIT" "$ROOT/crates/LICENSE-APACHE" "$R/usr/s
 # The privileged helper: a root service that systemd starts for each connection to /run/xlin/privd.sock.
 install -Dm755 "$PRIVD_BIN" "$R/usr/lib/xlin/xlin-privd"
 arch-chroot "$R" /bin/bash -euc 'ldd /usr/lib/xlin/xlin-privd | grep -q "libpam.so.0 => /" || { echo "xlin-privd cannot find PAM in the image" >&2; exit 1; }; ldd /usr/lib/xlin/xlin-privd | { ! grep -q "not found"; }'
+echo "== xpm (the Xlin package manager, built from the pinned source)"
+cp -a "$XPM_STAGE/." "$R/"
+install -d "$R/var/lib/xpm" "$R/var/cache/xpm/pkg"
+arch-chroot "$R" /bin/bash -euc 'xpm --version | grep -q "Xpm v" && ldd /usr/bin/xpm | { ! grep -q "not found"; }'
+xpm_version=$(arch-chroot "$R" xpm --version | grep -o "Xpm v[0-9.]* - libxlinpm v[0-9.]*")
 echo "installed: $xlin_version"
 cat >"$R/usr/lib/os-release" <<EOF
 NAME="XlinOS"
@@ -110,6 +117,8 @@ make_iso xlinos-selftest-x86_64 "console=ttyS0,115200 xlinos.selftest"
 	echo "xlin_kernel_release=$rel"
 	echo "xlin_cli=$xlin_version"
 	echo "xlin_cli_sha256=$(sha256sum "$XLIN_BIN" | cut -d' ' -f1)"
+	echo "xpm=$xpm_version"
+	echo "xpm_source_commit=$(sed -n 's/^XPM_COMMIT=//p' "$ROOT/pins/xpm.env")"
 	echo "xlin_privd_sha256=$(sha256sum "$PRIVD_BIN" | cut -d' ' -f1)"
 	sed -n 's/^xlin_repository_commit=/xlin_repository_commit=/p;s/^upstream_commit=/upstream_commit=/p;s/^config_sha256=/config_sha256=/p' "$PKG/SOURCE-PIN.txt"
 	echo "arch_package_count=$(wc -l <"$OUT/package-list.txt")"

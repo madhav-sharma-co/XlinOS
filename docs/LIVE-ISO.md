@@ -35,3 +35,7 @@ It does **not** test Wi-Fi, Bluetooth, sound, touchpad, backlight, suspend, batt
 - The kernel pin is a CI artifact and expires. Replace it by a published Xlin release when one contains the Latitude 7390 drivers.
 - Root has no password in the live image. Do not connect it to untrusted networks for long.
 - GPU, datacentre and similar firmware is removed from the image to keep it small.
+
+## xpm in the image (Stage 4)
+
+The image carries `xpm`, the Xlin package manager, built in the image workflow from the pinned source in the `Axion-Co/XLIN` repository (commit in `pins/xpm.env`; the build refuses any other commit). It is installed next to Arch's own `pacman`, which the live image still uses to be built, and does not replace it. The self-test checks that `xpm`, `xpm-conf`, `xpm-key` and `xpm-build` run, that the libraries resolve, that the default configuration is read, and that a junk package file is refused. There is no real XlinOS keyring, signing process or package repository yet, so nothing can be installed with it from the image. The signed-package test (unsigned, tampered and wrong-key packages refused) runs in `Axion-Co/XLIN` CI, not in this image.
