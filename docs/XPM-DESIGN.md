@@ -5,14 +5,16 @@ SPDX-License-Identifier: CC-BY-4.0
 
 # XPM design (Stage 4, design part)
 
-Status: **Design only. No XPM code exists and no pacman source has been fetched.** This document turns [PACKAGE-MANAGEMENT.md](PACKAGE-MANAGEMENT.md) (option A, a renamed fork of pacman) into a plan that can be executed once the source is available. Nothing here claims that XPM works.
+Status: **XPM now lives in the `Axion-Co/XLIN` repository (folder `xpm/`), which holds all Xlin products. X0 (pinned pacman 7.1.0 source), X1 (unmodified build and upstream tests in CI) and X2 (rename to `xpm`, branding removed) are merged there. This page is the original design and is kept for the decisions it records; the current design notes are in `xpm/docs/` in that repository.**
+
+Original status: design only. This document turns [PACKAGE-MANAGEMENT.md](PACKAGE-MANAGEMENT.md) (option A, a renamed fork of pacman) into a plan that can be executed once the source is available. Nothing here claims that XPM works.
 
 ## 1. Decisions and open points
 
 | # | Item | State |
 |---|---|---|
 | U2a | Base: fork of pacman (libalpm, makepkg), renamed `xpm` | Working assumption (maintainer proposal 2026-12-06) |
-| U2b | Where the code lives | The owner asked for a subfolder in `Axion-Co/XLIN`. The session cannot push there (the Claude GitHub App is not installed for that organisation). Until that is fixed, only this design is kept in `XlinOS`. The fork must stay in one place, separate from the MIT OR Apache-2.0 Rust code |
+| U2b | Where the code lives | **Decided 2026-12-12: `Axion-Co/XLIN`, folder `xpm/`.** The owner had asked for a subfolder in `Axion-Co/XLIN`. The session cannot push there (the Claude GitHub App is not installed for that organisation). Until that is fixed, only this design is kept in `XlinOS`. The fork must stay in one place, separate from the MIT OR Apache-2.0 Rust code |
 | U2c | Source acquisition | The session cannot reach `gitlab.archlinux.org` or `sources.archlinux.org` (HTTP 403). The owner must attach the official release tarball or allow those hosts. Not circumvented |
 | U2d | Package file name and format | Open: keep `.pkg.tar.zst` semantics internally, expose `.xpkg.tar.zst`; build recipe `XBUILD` (from ADR-0001) |
 | U2e | Rollback of transactions | Open (snapshot method) |

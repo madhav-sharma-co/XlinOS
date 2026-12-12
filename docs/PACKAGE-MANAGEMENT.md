@@ -7,7 +7,7 @@ SPDX-License-Identifier: CC-BY-4.0
 
 Status: **Proposed. XPM does not exist yet and is not part of Stage 0 or Stage 1.** This document fixes the boundary with the Xlin CLI and records the options. The ADR proposing the implementation is open as PR #9 and is not modified here.
 
-The implementation plan is in [XPM-DESIGN.md](XPM-DESIGN.md).
+The implementation plan is in [XPM-DESIGN.md](XPM-DESIGN.md). The XPM source is in the `Axion-Co/XLIN` repository, folder `xpm/` (renamed pacman 7.1.0 at milestone X2).
 
 ## 1. Rule
 
