@@ -35,7 +35,24 @@ for n in "${names[@]}"; do
   if [ -z "$want_md5" ] || [ -z "$url" ]; then echo "not in the pinned LFS lists: $n" >&2; exit 1; fi
   if [ ! -s "$src/$n" ]; then
     echo "fetch $n"
-    curl -fL --retry 4 --retry-delay 5 -sS -o "$src/$n.part" "$url"
+    # ftpmirror.gnu.org redirects to a random mirror; a mirror with a broken certificate makes
+    # curl fail (TLS verification stays ON). Retry (new random mirror each time), then fall
+    # back to the canonical ftp.gnu.org. The MD5 (and pinned SHA-256) check still applies.
+    got=0
+    for attempt in 1 2 3 4 5; do
+      if curl -fL --retry 3 --retry-delay 5 -sS -o "$src/$n.part" "$url"; then got=1; break; fi
+      echo "  attempt $attempt failed for $n" >&2
+      sleep 3
+    done
+    if [ "$got" = 0 ]; then
+      case "$url" in
+        https://ftpmirror.gnu.org/*)
+          alt="https://ftp.gnu.org/gnu/${url#https://ftpmirror.gnu.org/}"
+          echo "  falling back to $alt" >&2
+          curl -fL --retry 3 --retry-delay 5 -sS -o "$src/$n.part" "$alt" && got=1 ;;
+      esac
+    fi
+    [ "$got" = 1 ] || { echo "could not download $n" >&2; exit 1; }
     mv "$src/$n.part" "$src/$n"
   fi
   got_md5=$(md5sum "$src/$n" | awk '{print $1}')
