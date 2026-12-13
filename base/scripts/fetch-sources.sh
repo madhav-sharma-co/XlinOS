@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Axion Co.
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Download and verify the pinned LFS 13.1 (systemd) sources.
-#   fetch-sources.sh [--all | NAME...]     default: the X3a list (base/x3a-sources.list)
+#   fetch-sources.sh [--all | --list FILE | NAME...]   default: the X3a list (base/x3a-sources.list)
 # Verification:
 #   * MD5 from upstream/lfs-13.1-systemd.md5sums (what LFS publishes; weak, always checked).
 #   * SHA-256 from base/sources.sha256 when an entry exists (mismatch = hard failure).
@@ -20,6 +20,8 @@ pins=$base/sources.sha256
 
 if [ "${1:-}" = "--all" ]; then
   mapfile -t names < <(awk '{print $2}' "$md5s")
+elif [ "${1:-}" = "--list" ]; then
+  mapfile -t names < <(grep -vE '^\s*(#|$)' "$2")
 elif [ $# -gt 0 ]; then
   names=("$@")
 else
