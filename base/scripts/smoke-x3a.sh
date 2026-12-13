@@ -28,7 +28,9 @@ for b in bash sh ls cat sed grep gawk make patch tar xz gzip find diff file m4 l
 done
 
 # Run inside the new tree with a plain chroot (no mounts, no /dev); only this one call needs root.
-sudo mkdir -p "$LFS/tmp" && sudo chmod 1777 "$LFS/tmp"
+sudo mkdir -p "$LFS/tmp" "$LFS/dev" && sudo chmod 1777 "$LFS/tmp"
+# bash needs /dev/null; create just that node (no bind mounts) and remove it afterwards
+[ -e "$LFS/dev/null" ] || sudo mknod -m 666 "$LFS/dev/null" c 1 3
 sudo chroot "$LFS" /usr/bin/env -i HOME=/root TERM=dumb PATH=/usr/bin:/usr/sbin /bin/bash -euc '
   echo "bash: $BASH_VERSION"
   ls / >/dev/null
@@ -43,6 +45,6 @@ sudo chroot "$LFS" /usr/bin/env -i HOME=/root TERM=dumb PATH=/usr/bin:/usr/sbin 
   /tmp/tcc
   echo "grep/sed/gawk: $(echo abc | sed s/b/X/ | grep -c aXc) $(echo 1 2 | gawk "{print \$1+\$2}")"
 ' && ok "chroot run: bash, gcc, g++ compile+run" || bad "chroot run failed"
-sudo rm -rf "$LFS"/tmp/*
+sudo rm -rf "$LFS"/tmp/* "$LFS/dev/null"
 
 [ "$fail" = 0 ] && echo "X3A SMOKE: PASS" || { echo "X3A SMOKE: FAIL"; exit 1; }

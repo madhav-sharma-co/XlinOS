@@ -86,5 +86,6 @@ jobs:
           path: |
             ${{ env.LFS }}/.xlinos-x3a
             ${{ env.LFS }}/build/**/config.log
+          include-hidden-files: true
           retention-days: 3
           if-no-files-found: ignore
