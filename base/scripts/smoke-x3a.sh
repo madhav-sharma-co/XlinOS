@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Axion Co.
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Smoke test of the X3a result. Not part of LFS chapter 6; it is evidence that the
+# temporary tools run and that the new compiler can build and run a program on the target.
+#   LFS=... base/scripts/smoke-x3a.sh      (needs sudo for one chroot call)
+set -euo pipefail
+: "${LFS:?LFS must be set}"
+tgt="$(uname -m)-lfs-linux-gnu"
+fail=0
+ok()  { echo "PASS: $*"; }
+bad() { echo "FAIL: $*"; fail=1; }
+
+[ -e "$LFS/.xlinos-x3a/BUILD-INFO" ] && ok "BUILD-INFO present" || bad "BUILD-INFO missing"
+
+ver=$("$LFS/tools/bin/$tgt-gcc" -dumpfullversion)
+[ "$ver" = 16.2.0 ] && ok "cross gcc is $ver" || bad "cross gcc version '$ver'"
+
+for b in bash sh ls cat sed grep gawk make patch tar xz gzip find diff file m4 ld as gcc g++ cc ar ranlib; do
+  p="$LFS/usr/bin/$b"
+  if [ ! -e "$p" ] && [ ! -L "$p" ]; then bad "missing $p"; continue; fi
+  tgtfile=$(readlink -f "$p" 2>/dev/null || true)
+  # symlinks like sh -> bash resolve inside the target tree only when relative; skip absolute ones
+  case "$tgtfile" in "$LFS"/*) ;; *) tgtfile=$p ;; esac
+  if [ -L "$p" ]; then ok "$b is a symlink"; continue; fi
+  m=$(readelf -h "$tgtfile" 2>/dev/null | sed -n 's/^ *Machine: *//p')
+  case "$m" in *X86-64*) ok "$b is x86-64 ELF" ;; *) bad "$b machine='$m'" ;; esac
+done
+
+# Run inside the new tree with a plain chroot (no mounts, no /dev); only this one call needs root.
+sudo mkdir -p "$LFS/tmp" && sudo chmod 1777 "$LFS/tmp"
+sudo chroot "$LFS" /usr/bin/env -i HOME=/root TERM=dumb PATH=/usr/bin:/usr/sbin /bin/bash -euc '
+  echo "bash: $BASH_VERSION"
+  ls / >/dev/null
+  gcc --version | head -n1
+  ld --version | head -n1
+  printf "int main(void){return 42;}\n" > /tmp/t.c
+  gcc /tmp/t.c -o /tmp/t
+  set +e; /tmp/t; rc=$?; set -e
+  [ "$rc" = 42 ] || { echo "compiled C program returned $rc"; exit 1; }
+  printf "#include <iostream>\nint main(){std::cout<<\"c++ ok\\n\";}\n" > /tmp/t.cc
+  g++ /tmp/t.cc -o /tmp/tcc
+  /tmp/tcc
+  echo "grep/sed/gawk: $(echo abc | sed s/b/X/ | grep -c aXc) $(echo 1 2 | gawk "{print \$1+\$2}")"
+' && ok "chroot run: bash, gcc, g++ compile+run" || bad "chroot run failed"
+sudo rm -rf "$LFS"/tmp/*
+
+[ "$fail" = 0 ] && echo "X3A SMOKE: PASS" || { echo "X3A SMOKE: FAIL"; exit 1; }

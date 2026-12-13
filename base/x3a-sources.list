@@ -1,0 +1,26 @@
+# Source archives and patches needed by X3a (LFS 13.1 systemd, chapters 5 and 6).
+# Names must exist in upstream/lfs-13.1-systemd.md5sums.
+binutils-2.47.tar.xz
+gcc-16.2.0.tar.xz
+gmp-6.3.0.tar.xz
+mpfr-4.2.2.tar.xz
+mpc-1.4.1.tar.xz
+linux-7.1.8.tar.xz
+glibc-2.44.tar.xz
+glibc-fhs-1.patch
+glibc-2.44-upstream_fixes-1.patch
+m4-1.4.21.tar.xz
+ncurses-6.6.tar.gz
+bash-5.3.tar.gz
+coreutils-9.11.tar.xz
+diffutils-3.12.tar.xz
+file-5.48.tar.gz
+findutils-4.11.0.tar.xz
+gawk-5.4.1.tar.xz
+grep-3.12.tar.xz
+gzip-1.14.tar.xz
+make-4.4.1.tar.gz
+patch-2.8.tar.xz
+sed-4.10.tar.xz
+tar-1.35.tar.xz
+xz-5.8.3.tar.xz

@@ -87,3 +87,7 @@ The requirements P1 to P13 are in [ROADMAP.md](ROADMAP.md) ("XlinOS v1.0.0 produ
 | Real hardware | `xlinos-hwreport`, manual checklist from the kernel's `docs/PHYSICAL-TEST-PLAN.md` | maintainer on the Dell Latitude 7390 |
 
 A requirement without a recorded test result is reported as untested, never as met.
+
+## 8. Source-built base (Stage 5, X3a)
+
+Workflow `.github/workflows/base-x3a.yml` (runs on pull requests that touch `base/`, and manually) builds the LFS 13.1 (systemd) cross toolchain and temporary tools on an Ubuntu runner and then runs `base/scripts/smoke-x3a.sh`. Pass criteria: every source matches its LFS MD5 (and its SHA-256 where pinned), the glibc sanity checks of the book pass, every stage completes, and the smoke test compiles and runs a C and a C++ program inside the new tree. This is not a boot test; nothing in X3a is booted. See [`base/README.md`](../base/README.md) for what is and is not pinned.

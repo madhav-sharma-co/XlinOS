@@ -1,0 +1,90 @@
+# SPDX-FileCopyrightText: 2026 Axion Co.
+# SPDX-License-Identifier: GPL-3.0-or-later
+name: Base X3a (LFS toolchain)
+
+# Builds the LFS 13.1 (systemd) cross toolchain and temporary tools from pinned sources.
+# This is the "X3a" step of docs/ROADMAP.md Stage 5. It does not produce a bootable system yet.
+
+on:
+  pull_request:
+    paths:
+      - 'base/**'
+      - '.github/workflows/base-x3a.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  LFS: /opt/xlinos-lfs
+
+jobs:
+  x3a:
+    name: Cross toolchain and temporary tools
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install host build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential bison gawk texinfo m4 patch xz-utils curl python3 perl file
+          # LFS chapter 2: /bin/sh must be bash. The runner VM is ephemeral.
+          sudo ln -sf bash /bin/sh
+          sudo update-alternatives --set awk /usr/bin/gawk || true
+
+      - name: Check the host
+        run: bash base/scripts/check-host.sh
+
+      - name: Prepare the target directory
+        run: |
+          sudo mkdir -p "$LFS"
+          sudo chown "$(id -u):$(id -g)" "$LFS"
+          df -h "$LFS"; nproc
+
+      - name: Restore cached sources
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.LFS }}/sources
+          key: lfs-13.1-systemd-sources-${{ hashFiles('base/upstream/**', 'base/x3a-sources.list') }}
+
+      - name: Fetch and verify sources
+        run: bash base/scripts/fetch-sources.sh
+
+      - name: Build the cross toolchain and temporary tools
+        run: bash base/build-x3a.sh
+
+      - name: Smoke test
+        run: bash base/scripts/smoke-x3a.sh
+
+      - name: Package the result
+        run: |
+          mkdir -p out
+          sudo chown -R "$(id -u):$(id -g)" "$LFS"
+          tar -C "$LFS" --numeric-owner \
+              --exclude=./sources --exclude=./build --exclude=./tmp \
+              -cf - . | zstd -T0 -10 > out/xlinos-x3a-rootfs.tar.zst
+          ( cd out && sha256sum xlinos-x3a-rootfs.tar.zst | tee xlinos-x3a-rootfs.tar.zst.sha256 )
+          cp "$LFS/sources/sources.sha256.generated" out/ 2>/dev/null || true
+          ls -l out
+
+      - name: Upload the result
+        uses: actions/upload-artifact@v4
+        with:
+          name: xlinos-x3a
+          path: out/
+          retention-days: 7
+
+      - name: Upload the logs of a failed build
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xlinos-x3a-failure-state
+          path: |
+            ${{ env.LFS }}/.xlinos-x3a
+            ${{ env.LFS }}/build/**/config.log
+          retention-days: 3
+          if-no-files-found: ignore

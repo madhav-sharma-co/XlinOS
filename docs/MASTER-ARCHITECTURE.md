@@ -243,9 +243,9 @@ None was merged, closed or edited. PRs #1 to #5 target a tree layout (`profile/`
 | U1 | ~~Approve `MIT OR Apache-2.0` for original Rust components~~ **Resolved:** approved by the maintainer and applied in Stage 1. No project-wide licence is added; no root `LICENSE` file exists | resolved |
 | U9 | Product questions P-U1 (installer in 1.0.0?), P-U2 (upstream component list, editor, `man-db`), P-U3 (is the 1.0.0 base the LFS-method build?), see [ROADMAP.md](ROADMAP.md) | before Stage 5 |
 | U2 | XPM base: fork of pacman (ADR-0001) versus another approach; separate repository or not | before X0 |
-| U3 | Confirm LFS 13.1 instead of 13.0 | before X3 |
+| U3 | ~~Confirm LFS 13.1 instead of 13.0~~ **Resolved:** LFS 13.1 (systemd) chosen by the maintainer; sources pinned in `base/` | resolved |
 | U4 | Configuration layout (`/etc/xlin/`) | Stage 2 |
 | U5 | SUS and SUR mechanism (PAM stack, sudo or polkit, account names) | before any privileged `xlin` command |
 | U6 | Release signing key (offline, maintainer) | before a signed XlinOS or kernel release |
 | U7 | Fate of PRs #1 to #6 | maintainer |
-| U8 | Glibc / kernel 6.18.64 compatibility for the LFS 13.1 base | X3 |
+| U8 | Glibc 2.44 / kernel 6.18.64 compatibility for the LFS 13.1 base (X3a builds glibc with `--enable-kernel=5.10` against the Linux 7.1.8 API headers that LFS ships; running it on the Xlin kernel is tested in X3b) | X3b |
