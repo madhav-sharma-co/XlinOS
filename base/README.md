@@ -8,9 +8,11 @@ Roadmap Stage 5 builds the XlinOS base system from source with the method of **L
 | Step | Content | Status |
 |---|---|---|
 | **X3a** | Pinned LFS sources, cross toolchain (LFS chapter 5) and temporary tools (chapter 6), built in CI | Implemented in this folder; CI result is reported in the pull request |
-| X3b | LFS chapters 7 and 8 (chroot, final system), Xlin kernel, boot test in QEMU | Not started |
+| **X3b-1** | LFS chapter 7 (chroot, additional temporary tools) and chapter 8 up to and including the final GCC, built in CI inside a chroot of the X3a result | Scripts and workflow in this folder; CI result is reported in the pull request |
+| X3b-2 | rest of chapter 8 (Libtool … Util-linux, E2fsprogs, Systemd, …), stripping, clean-up | Not started |
+| X3b-3 | Xlin kernel, boot in QEMU, glibc 2.44 on kernel 6.18 check (open item U8) | Not started |
 
-X3a does **not** produce a bootable system.
+Neither X3a nor X3b-1 produces a bootable system.
 
 ## Layout
 
@@ -24,9 +26,12 @@ X3a does **not** produce a bootable system.
 | `scripts/common.sh`, `stages-ch5.sh`, `stages-ch6.sh` | LFS environment and one function per package, following the book |
 | `build-x3a.sh` | runs all stages in order; resumable through marker files |
 | `scripts/smoke-x3a.sh` | evidence that the result runs (chroot, compile and run C and C++) |
+| `x3b1-sources.list`, `build-x3b1.sh` | X3b-1: extra sources; host driver (changes ownership to root, mounts `/dev /proc /sys /run`, enters the chroot) |
+| `scripts/chroot-host.sh`, `chroot-common.sh`, `in-chroot-x3b1.sh`, `stages-ch7.sh`, `stages-ch8a.sh`, `stages-ch8b.sh` | host helpers, in-chroot helpers, stage order, one function per package |
+| `scripts/smoke-x3b1.sh`, `in-chroot-smoke-x3b1.sh` | evidence that the X3b-1 result works (final gcc, C/C++/pthread programs, python, perl, tools, locale, no `/tools`, root locked) |
 | `scripts/check-host.sh` | presence check of the host tools |
 
-The CI workflow is `.github/workflows/base-x3a.yml`. It builds under `/opt/xlinos-lfs` as an unprivileged user (the only root call is the chroot of the smoke test) and uploads `xlinos-x3a-rootfs.tar.zst` as an artifact for 7 days.
+The CI workflows are `.github/workflows/base-x3a.yml` and `base-x3b1.yml` (X3b-1 first obtains the X3a result from a cache, rebuilding it when its inputs changed). It builds under `/opt/xlinos-lfs` as an unprivileged user (the only root call is the chroot of the smoke test) and uploads `xlinos-x3a-rootfs.tar.zst` as an artifact for 7 days.
 
 ## Trust: what is and is not pinned
 
@@ -43,6 +48,14 @@ Commands follow the book. Changes are marked `XLINOS:` in the scripts. Current o
 * the book's single-line `sed` on `ltmain.sh` (binutils pass 2) fails the build if its line has moved;
 * the glibc sanity checks of the book are turned into assertions;
 * LFS ships Linux 7.1.8. Only its **userspace API headers** are installed in X3a, because Glibc needs them. XlinOS boots the Xlin 6.18 kernel in X3b; glibc is built with `--enable-kernel=5.10`. Whether glibc 2.44 runs correctly on kernel 6.18 is open item U8 in [MASTER-ARCHITECTURE.md](../docs/MASTER-ARCHITECTURE.md) and is tested in X3b, not here.
+
+## X3b-1 specifics
+
+* **No package test suites are run** (decision by the maintainer: skip them for now; run only the glibc, gcc and binutils suites later). The book calls the glibc, binutils, gmp and mpfr suites critical; this is a deliberate reduction of evidence. Tcl, Expect and DejaGNU (8.17 to 8.19) exist only for test suites and are skipped; no `tester` user is created.
+* Only the `C.UTF-8` and `en_US` locales are generated, and the time zone defaults to UTC (the book asks the builder to choose).
+* **The root account has no password** (the book's `passwd root` step is not done). Passwords and privilege levels belong to the SUS/SUR work, not to this build.
+* The optional chapter 7.15 backup archive is not made; CI keeps the packaged result as an artifact instead.
+* The `/xlinos-base` helper directory used to run the scripts in the chroot is excluded from the packaged result.
 
 ## Licensing
 

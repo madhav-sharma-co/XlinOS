@@ -1,0 +1,142 @@
+# SPDX-FileCopyrightText: 2026 Axion Co.
+# SPDX-License-Identifier: GPL-3.0-or-later
+name: Base X3b-1 (LFS chapter 7 and 8 to GCC)
+
+# Roadmap Stage 5, step X3b-1: enter the chroot, build the additional temporary tools (LFS chapter 7)
+# and the first part of the final system (LFS chapter 8 up to the final GCC), without package test suites.
+# Job 1 provides the X3a result (cached; it is rebuilt only when its inputs change). It does not
+# produce a bootable system.
+
+on:
+  pull_request:
+    paths:
+      - 'base/**'
+      - '.github/workflows/base-x3b1.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  LFS: /opt/xlinos-lfs
+
+jobs:
+  x3a:
+    name: X3a result (cached or rebuilt)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Look for a cached X3a result
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: out/xlinos-x3a-rootfs.tar.zst
+          key: x3a-result-${{ hashFiles('base/upstream/**', 'base/x3a-sources.list', 'base/build-x3a.sh', 'base/scripts/common.sh', 'base/scripts/stages-ch5.sh', 'base/scripts/stages-ch6.sh', 'base/scripts/fetch-sources.sh') }}
+
+      - name: Install host build tools
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential bison gawk texinfo m4 patch xz-utils curl python3 perl file
+          sudo ln -sf bash /bin/sh
+          sudo update-alternatives --set awk /usr/bin/gawk || true
+          bash base/scripts/check-host.sh
+
+      - name: Prepare the target directory
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo mkdir -p "$LFS"
+          sudo chown "$(id -u):$(id -g)" "$LFS"
+
+      - name: Fetch and verify sources
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: bash base/scripts/fetch-sources.sh
+
+      - name: Build X3a
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: bash base/build-x3a.sh
+
+      - name: Package X3a
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p out
+          tar -C "$LFS" --numeric-owner \
+              --exclude=./sources --exclude=./build --exclude=./tmp \
+              -cf - . | zstd -T0 -10 > out/xlinos-x3a-rootfs.tar.zst
+          ls -l out
+
+  x3b1:
+    name: Chapter 7 and chapter 8 up to GCC
+    needs: x3a
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Restore the X3a result
+        uses: actions/cache/restore@v4
+        with:
+          path: out/xlinos-x3a-rootfs.tar.zst
+          key: x3a-result-${{ hashFiles('base/upstream/**', 'base/x3a-sources.list', 'base/build-x3a.sh', 'base/scripts/common.sh', 'base/scripts/stages-ch5.sh', 'base/scripts/stages-ch6.sh', 'base/scripts/fetch-sources.sh') }}
+          fail-on-cache-miss: true
+
+      - name: Install host tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends curl zstd gawk
+          sudo update-alternatives --set awk /usr/bin/gawk || true
+
+      - name: Unpack the X3a result
+        run: |
+          sudo mkdir -p "$LFS"
+          zstd -dc out/xlinos-x3a-rootfs.tar.zst | sudo tar -x -p --numeric-owner -C "$LFS"
+          sudo chown "$(id -u):$(id -g)" "$LFS"
+          mkdir -p "$LFS/sources"
+          df -h "$LFS"
+
+      - name: Restore cached sources
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.LFS }}/sources
+          key: lfs-13.1-systemd-sources-x3b1-${{ hashFiles('base/upstream/**', 'base/x3a-sources.list', 'base/x3b1-sources.list') }}
+
+      - name: Build chapter 7 and chapter 8 (to GCC)
+        run: bash base/build-x3b1.sh
+
+      - name: Smoke test
+        run: bash base/scripts/smoke-x3b1.sh
+
+      - name: Package the result
+        run: |
+          mkdir -p out3
+          findmnt | grep "$LFS" && { echo "virtual file systems still mounted"; exit 1; } || true
+          sudo tar -C "$LFS" --numeric-owner \
+              --exclude=./sources --exclude=./build --exclude=./xlinos-base --exclude=./tmp/'*' \
+              -cf - . | zstd -T0 -10 > out3/xlinos-x3b1-rootfs.tar.zst
+          ( cd out3 && sha256sum xlinos-x3b1-rootfs.tar.zst | tee xlinos-x3b1-rootfs.tar.zst.sha256 )
+          cp "$LFS/sources/sources.sha256.generated" out3/ 2>/dev/null || true
+          ls -l out3
+
+      - name: Upload the result
+        uses: actions/upload-artifact@v4
+        with:
+          name: xlinos-x3b1
+          path: out3/
+          retention-days: 7
+
+      - name: Upload the state of a failed build
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xlinos-x3b1-failure-state
+          path: |
+            ${{ env.LFS }}/.xlinos-x3b
+            ${{ env.LFS }}/build/**/config.log
+          include-hidden-files: true
+          retention-days: 3
+          if-no-files-found: ignore

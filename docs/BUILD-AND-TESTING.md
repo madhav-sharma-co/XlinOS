@@ -91,3 +91,5 @@ A requirement without a recorded test result is reported as untested, never as m
 ## 8. Source-built base (Stage 5, X3a)
 
 Workflow `.github/workflows/base-x3a.yml` (runs on pull requests that touch `base/`, and manually) builds the LFS 13.1 (systemd) cross toolchain and temporary tools on an Ubuntu runner and then runs `base/scripts/smoke-x3a.sh`. Pass criteria: every source matches its LFS MD5 (and its SHA-256 where pinned), the glibc sanity checks of the book pass, every stage completes, and the smoke test compiles and runs a C and a C++ program inside the new tree. This is not a boot test; nothing in X3a is booted. See [`base/README.md`](../base/README.md) for what is and is not pinned.
+
+Workflow `.github/workflows/base-x3b1.yml` (X3b-1) takes the X3a result, enters it with `chroot`, builds LFS chapter 7 and chapter 8 up to the final GCC, and runs `base/scripts/smoke-x3b1.sh` inside the chroot. Pass criteria: every stage completes, the final-toolchain sanity checks of the book pass, and the smoke test passes. **Package test suites are not run.** The chroot needs root (`sudo`), which the CI runner provides; it is not a boot test.
