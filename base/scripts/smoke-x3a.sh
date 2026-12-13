@@ -31,20 +31,22 @@ done
 sudo mkdir -p "$LFS/tmp" "$LFS/dev" && sudo chmod 1777 "$LFS/tmp"
 # bash needs /dev/null; create just that node (no bind mounts) and remove it afterwards
 [ -e "$LFS/dev/null" ] || sudo mknod -m 666 "$LFS/dev/null" c 1 3
-sudo chroot "$LFS" /usr/bin/env -i HOME=/root TERM=dumb PATH=/usr/bin:/usr/sbin /bin/bash -euc '
-  echo "bash: $BASH_VERSION"
-  ls / >/dev/null
-  gcc --version | head -n1
-  ld --version | head -n1
-  printf "int main(void){return 42;}\n" > /tmp/t.c
-  gcc /tmp/t.c -o /tmp/t
-  set +e; /tmp/t; rc=$?; set -e
-  [ "$rc" = 42 ] || { echo "compiled C program returned $rc"; exit 1; }
-  printf "#include <iostream>\nint main(){std::cout<<\"c++ ok\\n\";}\n" > /tmp/t.cc
-  g++ /tmp/t.cc -o /tmp/tcc
-  /tmp/tcc
-  echo "grep/sed/gawk: $(echo abc | sed s/b/X/ | grep -c aXc) $(echo 1 2 | gawk "{print \$1+\$2}")"
-' && ok "chroot run: bash, gcc, g++ compile+run" || bad "chroot run failed"
+if sudo chroot "$LFS" /usr/bin/env -i HOME=/root TERM=dumb PATH=/usr/bin:/usr/sbin /bin/bash -eu <<'EOS'
+echo "bash: $BASH_VERSION"
+ls / >/dev/null
+gcc --version | head -n1
+ld --version | head -n1
+printf '%s\n' 'int main(void){return 42;}' > /tmp/t.c
+gcc /tmp/t.c -o /tmp/t
+rc=0; /tmp/t || rc=$?
+[ "$rc" = 42 ] || { echo "compiled C program returned $rc"; exit 1; }
+echo "C program built and run (exit 42 as expected)"
+printf '%s\n' '#include <iostream>' 'int main(){ std::cout << "c++ ok" << std::endl; }' > /tmp/t.cc
+g++ /tmp/t.cc -o /tmp/tcc
+/tmp/tcc
+echo "sed/grep/gawk: $(echo abc | sed s/b/X/ | grep -c aXc) $(echo 1 2 | gawk '{print $1+$2}')"
+EOS
+then ok "chroot run: bash, gcc, g++ compile+run"; else bad "chroot run failed"; fi
 sudo rm -rf "$LFS"/tmp/* "$LFS/dev/null"
 
 [ "$fail" = 0 ] && echo "X3A SMOKE: PASS" || { echo "X3A SMOKE: FAIL"; exit 1; }
