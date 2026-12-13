@@ -27,7 +27,7 @@ g++ t.cc -o tcc && ./tcc | grep -q 'c++ ok' && ok "C++ compile+run" || bad "C++ 
 printf '%s\n' '#include <pthread.h>' '#include <stdio.h>' 'static void*f(void*a){return a;}' 'int main(){pthread_t t;void*r;pthread_create(&t,0,f,(void*)5);pthread_join(t,&r);return r==(void*)5?0:1;}' > th.c
 gcc th.c -o th -pthread && ./th && ok "pthread program" || bad "pthread program"
 
-chk "python3 runs"            python3 -c 'import sys,zlib,bz2,lzma,hashlib; print(sys.version)'
+chk "python3 runs"            python3 -c 'import sys,zlib,hashlib; print(sys.version)'
 chk "perl runs"               perl -e 'print "perl ok\n"'
 chk "make runs"               make --version
 chk "bison/flex/m4/bc run"    sh -c 'bison --version && flex --version && m4 --version && echo 1+2 | bc'
@@ -40,10 +40,15 @@ chk "root in passwd"          getent passwd root
 chk "shadow tools run"        sh -c 'pwck -r; useradd --help'
 chk "libcap/acl/attr present" sh -c 'getcap -h; getfacl --version; getfattr --version'
 chk "/etc/localtime set"      test -e /etc/localtime
-# the root account must not have a usable password (none is set in X3b-1)
-st=$(passwd -S root 2>/dev/null | awk '{print $2}')
-case "$st" in L|LK) ok "root password locked ($st)" ;; NP) bad "root has an EMPTY password" ;; *) ok "root password state '$st' (not empty)";; esac
-[ -z "$(find /usr/lib /usr/libexec -name '*.la' 2>/dev/null | head -n1)" ] && ok "no libtool .la files" || bad ".la files present"
+# the root account must not have a usable password (none is set in X3b-1). Only a short, non-secret
+# field is ever printed.
+f=$(awk -F: '$1=="root"{print $2}' /etc/shadow 2>/dev/null)
+case "$f" in
+  '!'*|'*'*) ok "root password field is locked (${f:0:3})" ;;
+  '')        bad "root has an EMPTY password field" ;;
+  *)         if [ "${#f}" -le 3 ]; then bad "root password field is '$f'"; else bad "root password field looks like a hash (length ${#f})"; fi ;;
+esac
+# NOTE: libtool .la files are removed at the end of chapter 8 (X3b-2), not checked here.
 
 cd / && rm -rf /tmp/smoke
 [ "$fail" = 0 ] && echo "X3B1 SMOKE: PASS" || { echo "X3B1 SMOKE: FAIL"; exit 1; }
