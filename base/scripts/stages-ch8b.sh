@@ -85,6 +85,8 @@ stage_shadow() {                # 8.30
   make -C man install-man
   pwconv
   grpconv
+  # XLINOS: pwconv leaves the invalid field 'x' for root; lock the account explicitly instead.
+  passwd -l root
   mkdir -p /etc/default
   useradd -D --gid 999
   touch /etc/sub{u,g}id
