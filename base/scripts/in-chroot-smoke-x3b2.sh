@@ -57,7 +57,7 @@ chk "procps-ng (ps/free/watch)" sh -c 'ps --version && free -V && watch --versio
 chk "inetutils (ifconfig/hostname)" sh -c 'test -x /usr/sbin/ifconfig && hostname --version'
 chk "less"            less --version
 chk "psmisc (killall/fuser)" sh -c 'killall --version && fuser --version'
-chk "util-linux (mount/lsblk/kill)" sh -c 'mount --version && lsblk --version && kill --version'
+chk "util-linux (mount/lsblk/kill)" sh -c 'mount --version && lsblk --version && /usr/bin/kill -V'
 chk "e2fsprogs (mke2fs)" sh -c 'mke2fs -V && e2fsck -V'
 chk "mke2fs makes an ext4 image" sh -c 'truncate -s 16M /tmp/smoke/e.img && mke2fs -q -t ext4 -F /tmp/smoke/e.img && e2fsck -fn /tmp/smoke/e.img'
 
@@ -68,7 +68,7 @@ chk "systemd-analyze verify of a unit" sh -c 'printf "[Service]\nExecStart=/usr/
 chk "udevadm"         udevadm --version
 chk "journalctl, systemd-tmpfiles, systemd-machine-id-setup present" sh -c 'journalctl --version && systemd-tmpfiles --version && test -x /usr/bin/systemd-machine-id-setup'
 chk "default.target set" test -L /usr/lib/systemd/system/default.target
-chk "dbus-daemon / dbus-send" sh -c 'dbus-daemon --version && dbus-send --help'
+chk "dbus-daemon / dbus-send" sh -c 'dbus-daemon --version && dbus-send --version'
 chk "man pages for systemd installed" test -e /usr/share/man/man1/systemctl.1
 
 # no unresolved shared libraries in the main binaries
