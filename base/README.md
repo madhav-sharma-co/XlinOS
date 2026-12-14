@@ -8,11 +8,11 @@ Roadmap Stage 5 builds the XlinOS base system from source with the method of **L
 | Step | Content | Status |
 |---|---|---|
 | **X3a** | Pinned LFS sources, cross toolchain (LFS chapter 5) and temporary tools (chapter 6), built in CI | Implemented in this folder; CI result is reported in the pull request |
-| **X3b-1** | LFS chapter 7 (chroot, additional temporary tools) and chapter 8 up to and including the final GCC, built in CI inside a chroot of the X3a result | Scripts and workflow in this folder; CI result is reported in the pull request |
-| X3b-2 | rest of chapter 8 (Libtool … Util-linux, E2fsprogs, Systemd, …), stripping, clean-up | Not started |
+| **X3b-1** | LFS chapter 7 (chroot, additional temporary tools) and chapter 8 up to and including the final GCC, built in CI inside a chroot of the X3a result | Merged (PR #18) |
+| **X3b-2** | rest of chapter 8 (Ncurses … Util-linux, E2fsprogs, systemd, D-Bus, Python, OpenSSL, GRUB), stripping, clean-up | Scripts and workflow in this folder; CI result is reported in the pull request |
 | X3b-3 | Xlin kernel, boot in QEMU, glibc 2.44 on kernel 6.18 check (open item U8) | Not started |
 
-Neither X3a nor X3b-1 produces a bootable system.
+None of these steps produces a bootable system: there is no kernel and no boot configuration before X3b-3.
 
 ## Layout
 
@@ -29,9 +29,11 @@ Neither X3a nor X3b-1 produces a bootable system.
 | `x3b1-sources.list`, `build-x3b1.sh` | X3b-1: extra sources; host driver (changes ownership to root, mounts `/dev /proc /sys /run`, enters the chroot) |
 | `scripts/chroot-host.sh`, `chroot-common.sh`, `in-chroot-x3b1.sh`, `stages-ch7.sh`, `stages-ch8a.sh`, `stages-ch8b.sh` | host helpers, in-chroot helpers, stage order, one function per package |
 | `scripts/smoke-x3b1.sh`, `in-chroot-smoke-x3b1.sh` | evidence that the X3b-1 result works (final gcc, C/C++/pthread programs, python, perl, tools, locale, no `/tools`, root locked) |
+| `x3b2-sources.list`, `build-x3b2.sh`, `scripts/in-chroot-x3b2.sh`, `stages-ch8c.sh`, `stages-ch8d.sh` | X3b-2: extra sources, host driver, stage order, one function per package (8.33 Ncurses to 8.82 E2fsprogs), stripping and cleaning up |
+| `scripts/smoke-x3b2.sh`, `in-chroot-smoke-x3b2.sh` | evidence that the X3b-2 result works (versions and functions of the new packages, systemd and D-Bus binaries, no `.la` files, no unresolved libraries, root locked) |
 | `scripts/check-host.sh` | presence check of the host tools |
 
-The CI workflows are `.github/workflows/base-x3a.yml` and `base-x3b1.yml` (X3b-1 first obtains the X3a result from a cache, rebuilding it when its inputs changed). It builds under `/opt/xlinos-lfs` as an unprivileged user (the only root call is the chroot of the smoke test) and uploads `xlinos-x3a-rootfs.tar.zst` as an artifact for 7 days.
+The CI workflows are `.github/workflows/base-x3a.yml`, `base-x3b1.yml` and `base-x3b2.yml` (the last one chains X3a, X3b-1 and X3b-2 as three cached jobs) (X3b-1 first obtains the X3a result from a cache, rebuilding it when its inputs changed). It builds under `/opt/xlinos-lfs` as an unprivileged user (the only root call is the chroot of the smoke test) and uploads `xlinos-x3a-rootfs.tar.zst` as an artifact for 7 days.
 
 ## Trust: what is and is not pinned
 
@@ -56,6 +58,19 @@ Commands follow the book. Changes are marked `XLINOS:` in the scripts. Current o
 * **The root account has no password** (the book's `passwd root` step is not done). Passwords and privilege levels belong to the SUS/SUR work, not to this build.
 * The optional chapter 7.15 backup archive is not made; CI keeps the packaged result as an artifact instead.
 * The `/xlinos-base` helper directory used to run the scripts in the chroot is excluded from the packaged result.
+
+## X3b-2 specifics
+
+* Package test suites are still skipped (same decision as X3b-1).
+* **Libffi** is built with `--without-gcc-arch` instead of the book's `--with-gcc-arch=native`, so the result does not depend on the CI runner's CPU and runs on any x86-64 CPU.
+* **GRUB** is built for BIOS (`i386-pc`) and 64-bit UEFI (`x86_64-efi`); the 32-bit UEFI build is not made. Making the system bootable with it belongs to X3b-3.
+* **Groff** uses the A4 paper size (the book asks the builder to choose; `/etc/papersize` overrides it).
+* **Python** is built with the book's `--enable-optimizations` (the build runs its own profile training) and the book's OpenSSL 4 patch; the optional HTML docs are not installed, `/etc/pip.conf` (the book's optional file) is written.
+* Texinfo's optional TeX components and the Vim extra spell files are not installed.
+* **`/etc/machine-id` is emptied** at the end, after the book's `systemd-machine-id-setup` has run, so that images do not share one machine id; systemd generates it at first boot.
+* Stripping resolves the version-dependent library names of the book with patterns and stops if a pattern matches zero or several files; debug symbols of the listed libraries are kept in separate `.dbg` files, as in the book.
+* The book's `userdel -r tester` is not needed (no `tester` user).
+* The root account stays locked.
 
 ## Licensing
 
