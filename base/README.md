@@ -9,10 +9,10 @@ Roadmap Stage 5 builds the XlinOS base system from source with the method of **L
 |---|---|---|
 | **X3a** | Pinned LFS sources, cross toolchain (LFS chapter 5) and temporary tools (chapter 6), built in CI | Implemented in this folder; CI result is reported in the pull request |
 | **X3b-1** | LFS chapter 7 (chroot, additional temporary tools) and chapter 8 up to and including the final GCC, built in CI inside a chroot of the X3a result | Merged (PR #18) |
-| **X3b-2** | rest of chapter 8 (Ncurses … Util-linux, E2fsprogs, systemd, D-Bus, Python, OpenSSL, GRUB), stripping, clean-up | Scripts and workflow in this folder; CI result is reported in the pull request |
-| X3b-3 | Xlin kernel, boot in QEMU, glibc 2.44 on kernel 6.18 check (open item U8) | Not started |
+| **X3b-2** | rest of chapter 8 (Ncurses … Util-linux, E2fsprogs, systemd, D-Bus, Python, OpenSSL, GRUB), stripping, clean-up | Merged (PR #19) |
+| **X3b-3** | Xlin kernel modules + small system configuration, ext4 root image, boot in QEMU + OVMF with the pinned Xlin kernel, glibc 2.44 on kernel 6.18 check (open item U8) | Scripts and workflow in this folder; CI result is reported in the pull request |
 
-None of these steps produces a bootable system: there is no kernel and no boot configuration before X3b-3.
+X3a to X3b-2 do not produce a bootable system (no kernel). X3b-3 produces a root image that boots in a virtual machine only.
 
 ## Layout
 
@@ -31,9 +31,10 @@ None of these steps produces a bootable system: there is no kernel and no boot c
 | `scripts/smoke-x3b1.sh`, `in-chroot-smoke-x3b1.sh` | evidence that the X3b-1 result works (final gcc, C/C++/pthread programs, python, perl, tools, locale, no `/tools`, root locked) |
 | `x3b2-sources.list`, `build-x3b2.sh`, `scripts/in-chroot-x3b2.sh`, `stages-ch8c.sh`, `stages-ch8d.sh` | X3b-2: extra sources, host driver, stage order, one function per package (8.33 Ncurses to 8.82 E2fsprogs), stripping and cleaning up |
 | `scripts/smoke-x3b2.sh`, `in-chroot-smoke-x3b2.sh` | evidence that the X3b-2 result works (versions and functions of the new packages, systemd and D-Bus binaries, no `.la` files, no unresolved libraries, root locked) |
+| `build-x3b3.sh`, `scripts/boot-x3b3.sh`, `image/` | X3b-3: installs the pinned Xlin kernel's modules and the system configuration, makes the ext4 image (`mke2fs -d`), boots it with `xlin-run` from the kernel package; `image/` holds the self-test service, its script and the U8 C test program |
 | `scripts/check-host.sh` | presence check of the host tools |
 
-The CI workflows are `.github/workflows/base-x3a.yml`, `base-x3b1.yml` and `base-x3b2.yml` (the last one chains X3a, X3b-1 and X3b-2 as three cached jobs) (X3b-1 first obtains the X3a result from a cache, rebuilding it when its inputs changed). It builds under `/opt/xlinos-lfs` as an unprivileged user (the only root call is the chroot of the smoke test) and uploads `xlinos-x3a-rootfs.tar.zst` as an artifact for 7 days.
+The CI workflows are `.github/workflows/base-x3a.yml` and `base-x3b3.yml` (the latter chains X3a, X3b-1, X3b-2 and X3b-3 as cached jobs; `base-x3b1.yml` and `base-x3b2.yml` are kept for manual runs) (X3b-1 first obtains the X3a result from a cache, rebuilding it when its inputs changed). It builds under `/opt/xlinos-lfs` as an unprivileged user (the only root call is the chroot of the smoke test) and uploads `xlinos-x3a-rootfs.tar.zst` as an artifact for 7 days.
 
 ## Trust: what is and is not pinned
 
@@ -71,6 +72,15 @@ Commands follow the book. Changes are marked `XLINOS:` in the scripts. Current o
 * Stripping resolves the version-dependent library names of the book with patterns and stops if a pattern matches zero or several files; debug symbols of the listed libraries are kept in separate `.dbg` files, as in the book.
 * The book's `userdel -r tester` is not needed (no `tester` user).
 * The root account stays locked.
+
+## X3b-3 specifics
+
+* The kernel is **not rebuilt** and **not inside the image**: it is the pinned package from `kernel/xlin-pin.env` (still an expiring CI artifact of the kernel repository), verified by `scripts/verify-kernel-package.sh`. Only its modules (signed; the launcher boots with `module.sig_enforce=1`) are installed into the image, and `depmod` is run. `xlin-run` from the package hands the kernel to QEMU directly (`--no-initramfs --root /dev/vda`), as the kernel's `XLINOS-DEVELOPMENT.md` describes (virtio-blk, virtio-pci and ext4 are built into the kernel).
+* **No boot loader and no partition table yet.** The image is a plain ext4 file system. GRUB for BIOS and UEFI is built in X3b-2 but not set up here. Installing a boot loader and a GPT/ESP layout is a later step.
+* **Virtual machine only** (QEMU + OVMF, KVM if the runner has it, otherwise TCG). Nothing has run on hardware.
+* Configuration from LFS chapter 9, reduced: host name, `/etc/hosts`, `/etc/fstab`, `os-release`, `/etc/shells`, DHCP on `en*`/`eth*` with systemd-networkd, systemd-resolved. No keyboard, console font, locale or time-zone choices beyond the defaults, no login (root stays locked, there is still no user and no password).
+* The **self-test** (`xlinos-x3b3-selftest.service`) is installed in this CI image but does nothing unless `xlinos.selftest` is on the kernel command line. It checks the kernel version, PID 1, systemd state, the network address, a few tools, and runs `image/u8-glibc-kernel-test.c`.
+* **U8 evidence is limited.** The C program exercises 13 kernel interfaces through glibc (threads/clone3/futex, eventfd, epoll, timerfd, getrandom, memfd_create, copy_file_range, statx, close_range, ...) plus everything systemd needs to boot. It shows these work; it does not prove that glibc 2.44 is compatible with every kernel 6.18 behaviour.
 
 ## Licensing
 

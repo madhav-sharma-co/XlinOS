@@ -7,11 +7,9 @@ name: Base X3b-2 (rest of LFS chapter 8)
 # both are cached and rebuilt only when their inputs change (each job has its own 6 h limit).
 # It does not produce a bootable system: there is no kernel yet (X3b-3).
 
+# Since X3b-3 the pull request run of this workflow is done by base-x3b3.yml, which contains these jobs.
+# This workflow is kept for manual runs only.
 on:
-  pull_request:
-    paths:
-      - 'base/**'
-      - '.github/workflows/base-x3b2.yml'
   workflow_dispatch:
 
 permissions:

@@ -7,11 +7,9 @@ name: Base X3b-1 (LFS chapter 7 and 8 to GCC)
 # Job 1 provides the X3a result (cached; it is rebuilt only when its inputs change). It does not
 # produce a bootable system.
 
+# Since X3b-3 the pull request run of this workflow is done by base-x3b3.yml, which contains these jobs.
+# This workflow is kept for manual runs only.
 on:
-  pull_request:
-    paths:
-      - 'base/**'
-      - '.github/workflows/base-x3b1.yml'
   workflow_dispatch:
 
 permissions:
