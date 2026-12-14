@@ -71,7 +71,7 @@ chk "systemd-analyze verify of a unit" sh -c 'printf "[Service]\nExecStart=/usr/
 chk "udevadm"         udevadm --version
 chk "journalctl, systemd-tmpfiles, systemd-machine-id-setup present" sh -c 'journalctl --version && systemd-tmpfiles --version && test -x /usr/bin/systemd-machine-id-setup'
 chk "default.target set" test -L /usr/lib/systemd/system/default.target
-chk "dbus-daemon / dbus-send" sh -c 'dbus-daemon --version && dbus-send --version'
+chk "dbus-daemon / dbus-send" sh -c 'dbus-daemon --version && test -x /usr/bin/dbus-send'
 chk "man pages for systemd installed" test -e /usr/share/man/man1/systemctl.1
 
 # no unresolved shared libraries in the main binaries
