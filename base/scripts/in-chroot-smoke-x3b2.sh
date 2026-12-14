@@ -6,7 +6,10 @@ set -u
 fail=0
 ok()  { echo "PASS: $*"; }
 bad() { echo "FAIL: $*"; fail=1; }
-chk() { local what=$1; shift; if "$@" >/dev/null 2>&1; then ok "$what"; else bad "$what"; fi; }
+chk() {
+  local what=$1 out; shift
+  if out=$("$@" 2>&1); then ok "$what"; else bad "$what"; printf '%s\n' "$out" | tail -n 5 | sed 's/^/    | /'; fi
+}
 export PATH=/usr/bin:/usr/sbin
 
 grep -q '^x3b2=complete' /.xlinos-x3b/BUILD-INFO && ok "BUILD-INFO says x3b2 complete" || bad "BUILD-INFO"
