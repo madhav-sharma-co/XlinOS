@@ -231,13 +231,8 @@ jobs:
       - name: Read the kernel pin
         run: grep -E '^[A-Z_]+=' kernel/xlin-pin.env | sed 's/^[^:]*://' >>"$GITHUB_ENV"
 
-      - uses: actions/download-artifact@v4
-        with:
-          name: ${{ env.XLIN_ARTIFACT }}
-          path: kernel-download
-          repository: ${{ env.XLIN_REPOSITORY }}
-          run-id: ${{ env.XLIN_RUN_ID }}
-          github-token: ${{ github.token }}
+      - name: Download the pinned Xlin release package
+        run: scripts/fetch-kernel-package.sh kernel-download
 
       - name: Restore the X3b-2 result
         uses: actions/cache/restore@v4
@@ -296,13 +291,8 @@ jobs:
       - name: Read the kernel pin
         run: grep -E '^[A-Z_]+=' kernel/xlin-pin.env | sed 's/^[^:]*://' >>"$GITHUB_ENV"
 
-      - uses: actions/download-artifact@v4
-        with:
-          name: ${{ env.XLIN_ARTIFACT }}
-          path: kernel-download
-          repository: ${{ env.XLIN_REPOSITORY }}
-          run-id: ${{ env.XLIN_RUN_ID }}
-          github-token: ${{ github.token }}
+      - name: Download the pinned Xlin release package
+        run: scripts/fetch-kernel-package.sh kernel-download
 
       - name: Restore the X3b-2 result
         uses: actions/cache/restore@v4

@@ -32,7 +32,7 @@ It does **not** test Wi-Fi, Bluetooth, sound, touchpad, backlight, suspend, batt
 
 ## Limits
 
-- The kernel pin is a CI artifact and expires. Replace it by a published Xlin release when one contains the Latitude 7390 drivers.
+- The kernel pin is the published Xlin v1.0.0 release package, checked by SHA-256 (the package is unsigned). It no longer expires. Whether this release contains the Latitude 7390 drivers is not checked here; no hardware test has been run.
 - Root has no password in the live image. Do not connect it to untrusted networks for long.
 - GPU, datacentre and similar firmware is removed from the image to keep it small.
 
