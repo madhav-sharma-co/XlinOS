@@ -50,6 +50,16 @@ chk "perl runs" perl -e 'print "ok\n"'
 chk "a service can be started and stopped" sh -c 'systemd-run --wait --collect -p Type=oneshot /usr/bin/true'
 chk "locale C.UTF-8 and getent" sh -c 'locale -a | grep -qi "^c.utf-\?8$" && getent hosts localhost'
 
+# Booted from a disk through UEFI firmware and GRUB (the X3c image): root is selected by PARTUUID.
+if grep -q 'root=PARTUUID=' /proc/cmdline; then
+  [ -d /sys/firmware/efi ] && ok "booted through UEFI firmware (/sys/firmware/efi)" || bad "no /sys/firmware/efi"
+  [ "$(findmnt -n -o SOURCE / | sed 's/[0-9]*$//')" = /dev/vda ] && ok "root is on a partition of the disk ($(findmnt -n -o SOURCE /))" || bad "root source $(findmnt -n -o SOURCE /)"
+  [ "$(findmnt -n -o FSTYPE /boot/efi)" = vfat ] && ok "EFI system partition mounted at /boot/efi (vfat)" || bad "/boot/efi is not a mounted vfat partition"
+  chk "GRUB EFI binary on the EFI system partition" test -s /boot/efi/EFI/BOOT/BOOTX64.EFI
+  chk "partition table is GPT" sh -c 'lsblk -no PTTYPE /dev/vda | head -n1 | grep -qx gpt'
+  chk "kernel and config are in /boot of the root file system" sh -c 'test -s /boot/vmlinuz-xlin-6.18.64-xlin && test -s /boot/config-6.18.64-xlin'
+fi
+
 f=$(awk -F: '$1=="root"{print $2}' /etc/shadow)
 case "$f" in '!'*|'*'*) ok "root account is locked" ;; *) bad "root account is not locked" ;; esac
 

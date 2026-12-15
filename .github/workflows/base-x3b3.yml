@@ -1,11 +1,12 @@
 # SPDX-FileCopyrightText: 2026 Axion Co.
 # SPDX-License-Identifier: GPL-3.0-or-later
-name: Base X3b-3 (Xlin kernel, QEMU boot)
+name: Base X3 (kernel boot, GPT disk with GRUB)
 
 # Roadmap Stage 5, step X3b-3: take the X3b-2 result (X3a, X3b-1 and X3b-2 are cached jobs that are rebuilt only when
 # their inputs change), add the pinned Xlin kernel's modules and a small system configuration, make an ext4 root
 # image and boot it in QEMU + OVMF with the pinned Xlin kernel. The in-image self-test checks systemd, the network
-# and a glibc 2.44 / kernel 6.18 interface test (open item U8). Virtual machine only: no hardware, no boot loader.
+# and a glibc 2.44 / kernel 6.18 interface test (open item U8). The x3c job (step X3c) makes a GPT disk with an EFI
+# system partition (GRUB) and boots it through UEFI firmware, without handing the kernel to QEMU. Virtual machine only.
 
 on:
   pull_request:
@@ -280,5 +281,70 @@ jobs:
         if: always()
         with:
           name: xlinos-x3b3-boot
+          path: result
+          retention-days: 14
+
+  x3c:
+    name: GPT disk with GRUB, UEFI boot in QEMU
+    needs: x3b2
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Read the kernel pin
+        run: grep -E '^[A-Z_]+=' kernel/xlin-pin.env | sed 's/^[^:]*://' >>"$GITHUB_ENV"
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ env.XLIN_ARTIFACT }}
+          path: kernel-download
+          repository: ${{ env.XLIN_REPOSITORY }}
+          run-id: ${{ env.XLIN_RUN_ID }}
+          github-token: ${{ github.token }}
+
+      - name: Restore the X3b-2 result
+        uses: actions/cache/restore@v4
+        with:
+          path: out4/xlinos-x3b2-rootfs.tar.zst
+          key: x3b2-result-${{ hashFiles('base/upstream/**', 'base/x3a-sources.list', 'base/x3b1-sources.list', 'base/build-x3b1.sh', 'base/scripts/chroot-host.sh', 'base/scripts/chroot-common.sh', 'base/scripts/in-chroot-x3b1.sh', 'base/scripts/stages-ch7.sh', 'base/scripts/stages-ch8a.sh', 'base/scripts/stages-ch8b.sh', 'base/scripts/fetch-sources.sh', 'base/build-x3a.sh', 'base/scripts/common.sh', 'base/scripts/stages-ch5.sh', 'base/scripts/stages-ch6.sh', 'base/x3b2-sources.list', 'base/build-x3b2.sh', 'base/scripts/in-chroot-x3b2.sh', 'base/scripts/stages-ch8c.sh', 'base/scripts/stages-ch8d.sh') }}
+          fail-on-cache-miss: true
+
+      - name: Install host tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends zstd qemu-system-x86 ovmf e2fsprogs gdisk dosfstools mtools
+          ls -l /dev/kvm || true
+
+      - name: Verify the kernel package against the pin
+        run: scripts/verify-kernel-package.sh kernel-download kernel-verified
+
+      - name: Unpack the X3b-2 result
+        run: |
+          sudo mkdir -p "$LFS"
+          zstd -dc out4/xlinos-x3b2-rootfs.tar.zst | sudo tar -x -p --numeric-owner -C "$LFS"
+          sudo chown "$(id -u):$(id -g)" "$LFS"
+          df -h "$LFS"
+
+      - name: Build the GPT disk image (EFI system partition with GRUB, ext4 root)
+        run: |
+          mkdir -p out6
+          KERNEL_PKG="$PWD/kernel-verified/pkg" OUT="$PWD/out6" bash base/build-x3c.sh
+
+      - name: Boot the disk in QEMU + OVMF through GRUB
+        run: bash base/scripts/boot-x3c.sh "$PWD/out6/xlinos-x3c-disk.img" "$PWD/out6/boot-serial.log"
+
+      - name: Collect results
+        if: always()
+        run: |
+          mkdir -p result
+          cp -f out6/boot-serial.log kernel-verified/pkg/SOURCE-PIN.txt result/ 2>/dev/null || true
+          { echo '### XlinOS X3c disk boot'; grep -E 'XLINOS-X3B3:' out6/boot-serial.log 2>/dev/null | sed 's/^.*XLINOS-X3B3:/XLINOS-X3B3:/'; } >>"$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: xlinos-x3c-boot
           path: result
           retention-days: 14
