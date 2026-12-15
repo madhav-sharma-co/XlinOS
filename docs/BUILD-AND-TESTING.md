@@ -12,6 +12,7 @@ Status key: **Exists** (in `main`, runs in CI) or **Planned** (a requirement for
 | Target | How | Where it runs | Status |
 |---|---|---|---|
 | Repository self-test | `bash tests/repository-selftest.sh` | any shell with `bash` and `grep` | Exists |
+| Kernel package download | `scripts/fetch-kernel-package.sh DOWNLOAD_DIR` (HTTPS, release asset named in `kernel/xlin-pin.env`) | CI | Exists |
 | Kernel package verification | `scripts/verify-kernel-package.sh DOWNLOAD_DIR OUT_DIR` against `kernel/xlin-pin.env` | CI (needs `zstd`) | Exists |
 | Live ISO (Arch userspace + Xlin kernel) | `scripts/build-live-iso.sh KERNEL_PKG_DIR OUT_DIR` as root inside an `archlinux` container with `arch-install-scripts squashfs-tools libisoburn mtools dosfstools zstd bc` | CI job `live-iso` (privileged Docker) | Exists |
 | UEFI boot self-test | `tests/boot-live-iso.sh ISO LOG` (QEMU + OVMF, passes only on `XLINOS-SELFTEST: DONE failures=0`) | CI | Exists |
