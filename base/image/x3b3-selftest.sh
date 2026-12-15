@@ -1,0 +1,58 @@
+#!/bin/bash
+# SPDX-FileCopyrightText: 2026 Axion Co.
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Runs inside the booted X3b-3 image (as a systemd service) and reports on the serial console.
+# Lines start with "XLINOS-X3B3:" so the CI can find them. Powers the machine off at the end.
+export PATH=/usr/bin:/usr/sbin
+fail=0
+say() { echo "XLINOS-X3B3: $*"; }
+ok()  { say "PASS $*"; }
+bad() { say "FAIL $*"; fail=$((fail + 1)); }
+chk() { local what=$1 out; shift; if out=$("$@" 2>&1); then ok "$what"; else bad "$what"; printf '%s\n' "$out" | tail -n 5 | sed 's/^/XLINOS-X3B3:     | /'; fi; }
+
+say "START"
+kr=$(uname -r)
+[ "$kr" = "6.18.64-xlin" ] && ok "kernel $kr" || bad "kernel is '$kr', expected 6.18.64-xlin"
+[ "$(cat /proc/1/comm)" = systemd ] && ok "PID 1 is systemd" || bad "PID 1 is $(cat /proc/1/comm)"
+chk "systemd 261" sh -c 'systemctl --version | head -n1 | grep -q 261'
+[ "$(findmnt -n -o FSTYPE /)" = ext4 ] && ok "root file system is ext4" || bad "root file system $(findmnt -n -o FSTYPE /)"
+ldd --version | head -n1 | grep -q 2.44 && ok "glibc 2.44 (ldd)" || bad "glibc version"
+grep -q xlinos.selftest /proc/cmdline && ok "booted with the self-test option" || bad "no self-test option"
+
+state=$(systemctl is-system-running --wait 2>&1 || true)
+say "system state: $state"
+if [ "$state" = running ]; then ok "systemctl is-system-running = running"; else
+  bad "systemctl is-system-running = $state"
+  systemctl --failed --no-legend --no-pager 2>&1 | sed 's/^/XLINOS-X3B3:     failed unit: /'
+fi
+
+id=$(cat /etc/machine-id); [ "${#id}" = 32 ] && ok "machine id created at first boot" || bad "machine id '${id:0:8}'"
+chk "journal has entries for this boot" sh -c '[ "$(journalctl -b --no-pager | wc -l)" -gt 20 ]'
+chk "udev knows the root disk" sh -c 'udevadm info /dev/vda | grep -q "^E: DEVNAME=/dev/vda"'
+chk "kernel modules are installed (modules.dep)" test -f /usr/lib/modules/6.18.64-xlin/modules.dep
+
+# network (QEMU user-mode network: DHCP gives 10.0.2.x)
+for i in $(seq 1 30); do ip -4 addr show 2>/dev/null | grep -q 'inet 10\.0\.2\.' && break; sleep 1; done
+chk "DHCP address on the virtual NIC (systemd-networkd)" sh -c 'ip -4 addr show | grep -q "inet 10\.0\.2\."'
+chk "name resolution is configured (systemd-resolved)" sh -c 'test -L /etc/resolv.conf && grep -q nameserver /etc/resolv.conf'
+
+# U8: glibc 2.44 on kernel 6.18 (built with --enable-kernel=5.10)
+mkdir -p /tmp/u8 && cd /tmp/u8
+if gcc -O2 -pthread -o u8 /usr/lib/xlinos/u8-glibc-kernel-test.c 2>gcc.log; then
+  ./u8 > u8.out 2>&1; rc=$?
+  sed 's/^/XLINOS-X3B3: /' u8.out
+  [ "$rc" = 0 ] && grep -q 'U8 DONE failures=0' u8.out && ok "U8 kernel interface test" || bad "U8 kernel interface test (exit $rc)"
+else
+  bad "could not compile the U8 test"; sed 's/^/XLINOS-X3B3:     | /' gcc.log | tail -n 5
+fi
+chk "python3 ssl/sqlite3/bz2/lzma/ctypes" python3 -c 'import ssl,sqlite3,bz2,lzma,ctypes,hashlib'
+chk "perl runs" perl -e 'print "ok\n"'
+chk "a service can be started and stopped" sh -c 'systemd-run --wait --collect -p Type=oneshot /usr/bin/true'
+chk "locale C.UTF-8 and getent" sh -c 'locale -a | grep -qi "^c.utf-\?8$" && getent hosts localhost'
+
+f=$(awk -F: '$1=="root"{print $2}' /etc/shadow)
+case "$f" in '!'*|'*'*) ok "root account is locked" ;; *) bad "root account is not locked" ;; esac
+
+say "DONE failures=$fail"
+sync
+systemctl poweroff

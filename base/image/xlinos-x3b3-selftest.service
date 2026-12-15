@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: 2026 Axion Co.
+# SPDX-License-Identifier: GPL-3.0-or-later
+[Unit]
+Description=XlinOS X3b-3 boot self-test (runs only with xlinos.selftest on the kernel command line)
+ConditionKernelCommandLine=xlinos.selftest
+After=multi-user.target network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/lib/xlinos/x3b3-selftest.sh
+StandardOutput=journal+console
+StandardError=journal+console
+TimeoutStartSec=infinity
+
+[Install]
+WantedBy=multi-user.target

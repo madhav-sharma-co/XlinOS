@@ -248,4 +248,4 @@ None was merged, closed or edited. PRs #1 to #5 target a tree layout (`profile/`
 | U5 | SUS and SUR mechanism (PAM stack, sudo or polkit, account names) | before any privileged `xlin` command |
 | U6 | Release signing key (offline, maintainer) | before a signed XlinOS or kernel release |
 | U7 | Fate of PRs #1 to #6 | maintainer |
-| U8 | Glibc 2.44 / kernel 6.18.64 compatibility for the LFS 13.1 base (X3a builds glibc with `--enable-kernel=5.10` against the Linux 7.1.8 API headers that LFS ships; running it on the Xlin kernel is tested in X3b) | X3b |
+| U8 | Glibc 2.44 / kernel 6.18.64 compatibility for the LFS 13.1 base (X3a builds glibc with `--enable-kernel=5.10` against the Linux 7.1.8 API headers that LFS ships; running it on the Xlin kernel is tested in X3b-3 by a 13-interface C test and a full systemd boot in QEMU; see base/README.md for what that does and does not show) | X3b |
