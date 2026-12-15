@@ -5,7 +5,8 @@
 #   LFS=/dir/with/the/X3b-2/result  KERNEL_PKG=/dir/of/the/verified/xlin/package  OUT=/out/dir  base/build-x3b3.sh
 # Run as a normal user with sudo. Produces $OUT/xlinos-x3b3-root.img (ext4, no partition table). The kernel is
 # not inside it: the launcher (xlin-run from the kernel package) passes the kernel to QEMU, as the kernel
-# documentation describes. A boot loader and a partitioned disk are not part of this step.
+# documentation describes. A boot loader and a partitioned disk are not part of this step (build-x3c.sh calls
+# this script with ROOT_SPEC, EXTRA_FSTAB, ROOT_FS_UUID, IMG_SIZE and IMG_NAME set to make the disk).
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 : "${LFS:?LFS must be set}"; : "${KERNEL_PKG:?KERNEL_PKG must be set}"; : "${OUT:?OUT must be set}"
@@ -16,6 +17,7 @@ grep -q '^x3b2=complete' "$LFS/.xlinos-x3b/BUILD-INFO" 2>/dev/null || { echo "X3
 
 rel=$(sed -n 's/^xlin_kernel_release=//p' "$KERNEL_PKG/SOURCE-PIN.txt")
 [ "$rel" = 6.18.64-xlin ] || { echo "unexpected kernel release '$rel' (the self-test expects 6.18.64-xlin)" >&2; exit 1; }
+ROOT_SPEC=${ROOT_SPEC:-/dev/vda}; IMG_SIZE=${IMG_SIZE:-4G}; IMG_NAME=${IMG_NAME:-xlinos-x3b3-root.img}
 mkdir -p "$OUT"; OUT=$(realpath "$OUT")
 W=$(mktemp -d)
 
@@ -36,8 +38,10 @@ sudo tee "$LFS/etc/hosts" >/dev/null <<'EOT'
 EOT
 sudo tee "$LFS/etc/fstab" >/dev/null <<'EOT'
 # <file system> <mount point> <type> <options> <dump> <fsck>
-/dev/vda        /             ext4   defaults  0      1
+$ROOT_SPEC        /             ext4   defaults  0      1
 EOT
+if [ -n "${EXTRA_FSTAB:-}" ]; then printf '%s\n' "$EXTRA_FSTAB" | sudo tee -a "$LFS/etc/fstab" >/dev/null; fi
+sudo install -d "$LFS/boot/efi"
 sudo tee "$LFS/usr/lib/os-release" >/dev/null <<EOT
 NAME="XlinOS"
 PRETTY_NAME="XlinOS (source-built base, X3b-3 test image, Xlin $rel)"
@@ -78,12 +82,12 @@ umount_kernfs
 sudo rm -rf "$LFS/xlinos-base"
 
 echo "== ext4 image"
-img="$OUT/xlinos-x3b3-root.img"
+img="$OUT/$IMG_NAME"
 rm -f "$img"
 # no virtual file systems may be mounted and nothing from the build may be inside the tree
 mountpoint -q "$LFS/proc" && { echo "$LFS/proc is still mounted" >&2; exit 1; }
 sudo rm -rf "$LFS/sources" "$LFS/build" "$LFS/xlinos-base"
-sudo mke2fs -q -t ext4 -L xlinos-root -d "$LFS" "$img" 4G
+sudo mke2fs -q -t ext4 -L xlinos-root ${ROOT_FS_UUID:+-U "$ROOT_FS_UUID"} -d "$LFS" "$img" "$IMG_SIZE"
 sudo chown "$(id -u):$(id -g)" "$img"
 e2fsck -fn "$img"
 ls -l "$img"; du -h "$img"
