@@ -39,6 +39,9 @@ jobs:
           cp -f "$LFS/sources/sources.sha256.generated" result/ 2>/dev/null || : > result/sources.sha256.generated
           cp all-sources.list result/
           echo "unpinned: $(wc -l < result/sources.sha256.generated)" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "=== BEGIN sources.sha256.generated"
+          cat result/sources.sha256.generated
+          echo "=== END sources.sha256.generated"
       - uses: actions/upload-artifact@v4
         with:
           name: xlinos-source-sha256
