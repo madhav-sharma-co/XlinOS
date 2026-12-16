@@ -5,7 +5,7 @@ name: Base source SHA-256 pins
 # Downloads every source tarball and patch used by the X3a, X3b-1 and X3b-2 lists (MD5 checked against the
 # LFS list by fetch-sources.sh) and uploads the SHA-256 values seen as an artifact. A maintainer reviews them
 # and commits them to base/sources.sha256 (trust on first use; MD5 is the only upstream-published check).
-# When base/sources.sha256 is complete this job also fails if any source is unpinned.
+# base/sources.sha256 is complete, so this job fails if any source is unpinned or its SHA-256 differs.
 
 on:
   pull_request:
@@ -32,7 +32,7 @@ jobs:
           sudo mkdir -p "$LFS" && sudo chown "$USER" "$LFS"
           grep -hvE '^\s*(#|$)' base/x3a-sources.list base/x3b1-sources.list base/x3b2-sources.list | sort -u > all-sources.list
           wc -l all-sources.list
-          bash base/scripts/fetch-sources.sh --list all-sources.list
+          XLINOS_REQUIRE_PINNED=1 bash base/scripts/fetch-sources.sh --list all-sources.list
       - name: Report
         run: |
           mkdir -p result
