@@ -1,0 +1,49 @@
+# SPDX-FileCopyrightText: 2026 Axion Co.
+# SPDX-License-Identifier: GPL-3.0-or-later
+name: Base source SHA-256 pins
+
+# Downloads every source tarball and patch used by the X3a, X3b-1 and X3b-2 lists (MD5 checked against the
+# LFS list by fetch-sources.sh) and uploads the SHA-256 values seen as an artifact. A maintainer reviews them
+# and commits them to base/sources.sha256 (trust on first use; MD5 is the only upstream-published check).
+# base/sources.sha256 is complete, so this job fails if any source is unpinned or its SHA-256 differs.
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/base-source-pins.yml'
+      - 'base/sources.sha256'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  LFS: /opt/xlinos-lfs
+
+jobs:
+  pins:
+    name: Fetch all base sources and list their SHA-256
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch every listed source
+        run: |
+          sudo mkdir -p "$LFS" && sudo chown "$USER" "$LFS"
+          grep -hvE '^\s*(#|$)' base/x3a-sources.list base/x3b1-sources.list base/x3b2-sources.list | sort -u > all-sources.list
+          wc -l all-sources.list
+          XLINOS_REQUIRE_PINNED=1 bash base/scripts/fetch-sources.sh --list all-sources.list
+      - name: Report
+        run: |
+          mkdir -p result
+          cp -f "$LFS/sources/sources.sha256.generated" result/ 2>/dev/null || : > result/sources.sha256.generated
+          cp all-sources.list result/
+          echo "unpinned: $(wc -l < result/sources.sha256.generated)" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "=== BEGIN sources.sha256.generated"
+          cat result/sources.sha256.generated
+          echo "=== END sources.sha256.generated"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xlinos-source-sha256
+          path: result
+          retention-days: 14

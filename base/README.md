@@ -41,7 +41,7 @@ The CI workflows are `.github/workflows/base-x3a.yml` and `base-x3b3.yml` (the l
 ## Trust: what is and is not pinned
 
 * LFS publishes **MD5 only**. MD5 detects corruption and a mismatched mirror, not a determined attacker.
-* `sources.sha256` is meant to hold SHA-256 values. A SHA-256 can only be recorded by looking at a downloaded file, so the first CI run lists the values it saw in `sources.sha256.generated` (artifact). Until a maintainer reviews that list and commits it to `sources.sha256`, the sources are **trusted on first use** (MD5 from LFS plus the hash observed once). After that, a changed file fails the build. `XLINOS_REQUIRE_PINNED=1` turns an unpinned file into a failure.
+* `sources.sha256` holds the SHA-256 of all 88 sources in the X3a, X3b-1 and X3b-2 lists (committed 2026-12-16). They were recorded from upstream, after the LFS MD5 check, by the `base-source-pins.yml` workflow: **trust on first use**, so they detect a later change of a file, not an earlier compromise or a wrong file that also had a matching MD5. A changed file fails the build. `base-source-pins.yml` runs with `XLINOS_REQUIRE_PINNED=1`, so a source added to a list without a pin fails it. A maintainer can still compare the values with another independent source.
 * The upstream release signatures (GPG) of the packages are not checked in X3a.
 
 ## Deviations from the book
