@@ -1,0 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Axion Co.
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Sources that are not in the LFS 13.1 lists. Fields: NAME URL MD5 [SHA256]
+# MD5 as published by BLFS (development book, checked 2026-12-18). SHA-256 is trust on first use: empty until
+# the first CI run has listed the value (see base/README.md, "Trust").
+Linux-PAM-1.7.4.tar.xz https://github.com/linux-pam/linux-pam/releases/download/v1.7.4/Linux-PAM-1.7.4.tar.xz f843d3ca996bf0a936fa52ff4537aef5

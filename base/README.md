@@ -12,6 +12,7 @@ Roadmap Stage 5 builds the XlinOS base system from source with the method of **L
 | **X3b-2** | rest of chapter 8 (Ncurses … Util-linux, E2fsprogs, systemd, D-Bus, Python, OpenSSL, GRUB), stripping, clean-up | Merged (PR #19) |
 | **X3b-3** | Xlin kernel modules + small system configuration, ext4 root image, boot in QEMU + OVMF with the pinned Xlin kernel, glibc 2.44 on kernel 6.18 check (open item U8) | Merged (PR #20) |
 | **X3c** | GPT disk image: EFI system partition with GRUB (x86_64-efi, standalone) + ext4 root; boots through UEFI firmware in QEMU, without handing the kernel to QEMU | Scripts and workflow in this folder; CI result is reported in the pull request |
+| **X4a** | Linux-PAM 1.7.4 (BLFS), shadow 4.20.2 rebuilt with PAM, PAM files for login/passwd/su/useradd and others, no empty passwords. Job `x4a` of `base-x3b3.yml`; the x3b3 and x3c boots now use its result | In review |
 
 X3a to X3b-2 do not produce a bootable system (no kernel). X3b-3 produces a root image that boots in a virtual machine only.
 
@@ -34,6 +35,7 @@ X3a to X3b-2 do not produce a bootable system (no kernel). X3b-3 produces a root
 | `scripts/smoke-x3b2.sh`, `in-chroot-smoke-x3b2.sh` | evidence that the X3b-2 result works (versions and functions of the new packages, systemd and D-Bus binaries, no `.la` files, no unresolved libraries, root locked) |
 | `build-x3b3.sh`, `scripts/boot-x3b3.sh`, `image/` | X3b-3: installs the pinned Xlin kernel's modules and the system configuration, makes the ext4 image (`mke2fs -d`), boots it with `xlin-run` from the kernel package; `image/` holds the self-test service, its script and the U8 C test program |
 | `build-x3c.sh`, `scripts/boot-x3c.sh` | X3c: builds the GRUB EFI program in the chroot, the FAT32 EFI system partition, the GPT disk (fixed partition and file system identifiers), and boots it with QEMU + OVMF |
+| `build-x4a.sh`, `scripts/in-chroot-x4a.sh`, `scripts/stages-x4a.sh`, `scripts/fetch-extra-sources.sh`, `x4a-extra-sources.txt` | X4a: Linux-PAM and shadow with PAM; sources outside the LFS lists (Linux-PAM, MD5 from BLFS, SHA-256 trust on first use) |
 | `scripts/check-host.sh` | presence check of the host tools |
 
 The CI workflows are `.github/workflows/base-x3a.yml` and `base-x3b3.yml` (the latter chains X3a, X3b-1, X3b-2 and X3b-3 as cached jobs; `base-x3b1.yml` and `base-x3b2.yml` are kept for manual runs) (X3b-1 first obtains the X3a result from a cache, rebuilding it when its inputs changed). It builds under `/opt/xlinos-lfs` as an unprivileged user (the only root call is the chroot of the smoke test) and uploads `xlinos-x3a-rootfs.tar.zst` as an artifact for 7 days.
@@ -83,6 +85,16 @@ Commands follow the book. Changes are marked `XLINOS:` in the scripts. Current o
 * Configuration from LFS chapter 9, reduced: host name, `/etc/hosts`, `/etc/fstab`, `os-release`, `/etc/shells`, DHCP on `en*`/`eth*` with systemd-networkd, systemd-resolved. No keyboard, console font, locale or time-zone choices beyond the defaults, no login (root stays locked, there is still no user and no password).
 * The **self-test** (`xlinos-x3b3-selftest.service`) is installed in this CI image but does nothing unless `xlinos.selftest` is on the kernel command line. It checks the kernel version, PID 1, systemd state, the network address, a few tools, and runs `image/u8-glibc-kernel-test.c`.
 * **U8 evidence is limited.** The C program exercises 13 kernel interfaces through glibc (threads/clone3/futex, eventfd, epoll, timerfd, getrandom, memfd_create, copy_file_range, statx, close_range, ...) plus everything systemd needs to boot. It shows these work; it does not prove that glibc 2.44 is compatible with every kernel 6.18 behaviour.
+
+## X4a specifics
+
+* Part 1 of 3 on the way to first-boot accounts (X4a PAM, X4b `xlin` and `xlin-privd` in the base with the SUS/SUR PAM services, X4c the first-boot gate). Account rules decided by the maintainer: the installer creates the root user (`sur`); a `sus-NAME` admin must be created at first boot before the machine is usable; `sur` can never be deleted or changed to another user, a SUS can.
+* Linux-PAM 1.7.4 follows BLFS (meson, `-D docs=disabled`). **Deviation:** BLFS says `rm -rf /usr/lib/systemd` after the install; on a systemd system that would delete systemd, so only `pam_namespace.service` is removed and the step checks that `/usr/lib/systemd/systemd` still exists.
+* Shadow is rebuilt from the same 4.20.2 source as LFS 8.30 (already pinned) with `--with-libpam`; BLFS names 4.20.4 but nothing in this build needs it. `login` and `passwd` must link `libpam`, or the build fails.
+* No `nullok` in any PAM file: an account with an empty password cannot log in. `/etc/pam.d/other` denies programs without their own file. The root account stays locked.
+* The CI image self-test checks PAM through `libpam` (right password accepted, wrong, empty and locked refused, unknown service refused, root refused) with a throwaway account whose random password is passed over standard input and never printed.
+* Not done: package test suites, `pam_systemd` (systemd is built without PAM), faillock policy (X4b), the Linux-PAM SHA-256 pin (trust on first use until a maintainer pins the value CI lists).
+
 
 ## X3c specifics
 

@@ -60,6 +60,59 @@ if grep -q 'root=PARTUUID=' /proc/cmdline; then
   chk "kernel and config are in /boot of the root file system" sh -c 'test -s /boot/vmlinuz-xlin-6.18.64-xlin && test -s /boot/config-6.18.64-xlin'
 fi
 
+# X4a: Linux-PAM and shadow with PAM. Only in images built from the X4a result.
+if grep -q '^x4a=complete' /.xlinos-x3b/BUILD-INFO 2>/dev/null; then
+  chk "login is linked with libpam" sh -c 'ldd /usr/bin/login | grep -q libpam.so'
+  chk "passwd is linked with libpam" sh -c 'ldd /usr/bin/passwd | grep -q libpam.so'
+  chk "pam_unix.so is installed" test -s /usr/lib/security/pam_unix.so
+  chk "PAM files for login, passwd, su and others" sh -c 'for f in login passwd su chpasswd useradd other system-auth; do test -s /etc/pam.d/$f || exit 1; done'
+  chk "no PAM file allows empty passwords (no nullok)" sh -c '! grep -rq nullok /etc/pam.d'
+  chk "systemd itself is intact after the PAM install" test -x /usr/lib/systemd/systemd
+  cat > /tmp/pamcheck.py <<'PYEOF'
+import ctypes, os, sys
+pam = ctypes.CDLL("libpam.so.0"); libc = ctypes.CDLL("libc.so.6")
+class Msg(ctypes.Structure): _fields_ = [("style", ctypes.c_int), ("msg", ctypes.c_char_p)]
+class Resp(ctypes.Structure): _fields_ = [("resp", ctypes.c_void_p), ("retcode", ctypes.c_int)]
+CONV = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_int, ctypes.POINTER(ctypes.POINTER(Msg)), ctypes.POINTER(ctypes.POINTER(Resp)), ctypes.c_void_p)
+class Conv(ctypes.Structure): _fields_ = [("conv", CONV), ("data", ctypes.c_void_p)]
+libc.calloc.restype = ctypes.c_void_p; libc.strdup.restype = ctypes.c_void_p
+pw = os.environ.get("XLIN_PW", "").encode()
+def cb(n, msgs, resp, data):
+    arr = libc.calloc(n, ctypes.sizeof(Resp)); resp[0] = ctypes.cast(arr, ctypes.POINTER(Resp))
+    for i in range(n):
+        if msgs[i].contents.style in (1, 2): resp[0][i].resp = libc.strdup(pw)
+    return 0
+c = Conv(CONV(cb), None); h = ctypes.c_void_p()
+pam.pam_start.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.POINTER(Conv), ctypes.POINTER(ctypes.c_void_p)]
+pam.pam_authenticate.argtypes = [ctypes.c_void_p, ctypes.c_int]; pam.pam_acct_mgmt.argtypes = [ctypes.c_void_p, ctypes.c_int]
+pam.pam_end.argtypes = [ctypes.c_void_p, ctypes.c_int]
+rc = pam.pam_start(sys.argv[1].encode(), sys.argv[2].encode(), ctypes.byref(c), ctypes.byref(h))
+if rc != 0: print("pam_start failed", rc); sys.exit(2)
+rc = pam.pam_authenticate(h, 0)
+if rc == 0: rc = pam.pam_acct_mgmt(h, 0)
+pam.pam_end(h, rc)
+sys.exit(0 if rc == 0 else 1)
+PYEOF
+  authok()  { XLIN_PW="$3" python3 /tmp/pamcheck.py "$1" "$2"; }
+  pw=$(python3 -c 'import secrets;print(secrets.token_urlsafe(24))')
+  if useradd -m -s /bin/bash xlintest 2>/dev/null; then
+    printf 'xlintest:%s\n' "$pw" | chpasswd && ok "set a throwaway password through chpasswd (standard input)" || bad "chpasswd failed"
+    authok login xlintest "$pw" && ok "PAM login accepts the right password" || bad "PAM login refused the right password"
+    authok login xlintest "wrong-$pw" && bad "PAM login ACCEPTED a wrong password" || ok "PAM login refuses a wrong password"
+    authok login xlintest "" && bad "PAM login ACCEPTED an empty password" || ok "PAM login refuses an empty password"
+    authok no-such-pam-service xlintest "$pw" && bad "a service without a PAM file was ACCEPTED" || ok "a service without a PAM file is refused (other)"
+    passwd -d xlintest >/dev/null 2>&1
+    authok login xlintest "" && bad "an account with an empty password could log in" || ok "an account with an empty password cannot log in"
+    printf 'xlintest:%s\n' "$pw" | chpasswd; passwd -l xlintest >/dev/null 2>&1
+    authok login xlintest "$pw" && bad "a locked account could log in" || ok "a locked account cannot log in"
+    userdel -r xlintest >/dev/null 2>&1; id xlintest >/dev/null 2>&1 && bad "test account not removed" || ok "throwaway account removed"
+  else
+    bad "could not create the throwaway account"
+  fi
+  authok login root "$pw" && bad "root could log in" || ok "root cannot log in with a password (account locked)"
+  unset pw; rm -f /tmp/pamcheck.py
+fi
+
 f=$(awk -F: '$1=="root"{print $2}' /etc/shadow)
 case "$f" in '!'*|'*'*) ok "root account is locked" ;; *) bad "root account is not locked" ;; esac
 

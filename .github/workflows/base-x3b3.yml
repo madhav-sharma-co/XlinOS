@@ -219,9 +219,81 @@ jobs:
           retention-days: 3
           if-no-files-found: ignore
 
+  x4a:
+    name: X4a result (Linux-PAM, shadow with PAM; cached or rebuilt)
+    needs: x3b2
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Look for a cached X4a result
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: out7/xlinos-x4a-rootfs.tar.zst
+          key: x4a-result-${{ hashFiles('base/upstream/**', 'base/x3a-sources.list', 'base/x3b1-sources.list', 'base/build-x3b1.sh', 'base/scripts/chroot-host.sh', 'base/scripts/chroot-common.sh', 'base/scripts/in-chroot-x3b1.sh', 'base/scripts/stages-ch7.sh', 'base/scripts/stages-ch8a.sh', 'base/scripts/stages-ch8b.sh', 'base/scripts/fetch-sources.sh', 'base/build-x3a.sh', 'base/scripts/common.sh', 'base/scripts/stages-ch5.sh', 'base/scripts/stages-ch6.sh', 'base/x3b2-sources.list', 'base/build-x3b2.sh', 'base/scripts/in-chroot-x3b2.sh', 'base/scripts/stages-ch8c.sh', 'base/scripts/stages-ch8d.sh', 'base/build-x4a.sh', 'base/scripts/in-chroot-x4a.sh', 'base/scripts/stages-x4a.sh', 'base/scripts/fetch-extra-sources.sh', 'base/x4a-extra-sources.txt') }}
+
+      - name: Restore the X3b-2 result
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: out4/xlinos-x3b2-rootfs.tar.zst
+          key: x3b2-result-${{ hashFiles('base/upstream/**', 'base/x3a-sources.list', 'base/x3b1-sources.list', 'base/build-x3b1.sh', 'base/scripts/chroot-host.sh', 'base/scripts/chroot-common.sh', 'base/scripts/in-chroot-x3b1.sh', 'base/scripts/stages-ch7.sh', 'base/scripts/stages-ch8a.sh', 'base/scripts/stages-ch8b.sh', 'base/scripts/fetch-sources.sh', 'base/build-x3a.sh', 'base/scripts/common.sh', 'base/scripts/stages-ch5.sh', 'base/scripts/stages-ch6.sh', 'base/x3b2-sources.list', 'base/build-x3b2.sh', 'base/scripts/in-chroot-x3b2.sh', 'base/scripts/stages-ch8c.sh', 'base/scripts/stages-ch8d.sh') }}
+          fail-on-cache-miss: true
+
+      - name: Install host tools
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends curl zstd gawk
+
+      - name: Unpack the X3b-2 result
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo mkdir -p "$LFS"
+          zstd -dc out4/xlinos-x3b2-rootfs.tar.zst | sudo tar -x -p --numeric-owner -C "$LFS"
+          sudo chown "$(id -u):$(id -g)" "$LFS"
+          mkdir -p "$LFS/sources"
+
+      - name: Restore cached sources
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.LFS }}/sources
+          key: lfs-13.1-systemd-sources-x4a-${{ hashFiles('base/upstream/**') }}
+
+      - name: Build X4a
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: bash base/build-x4a.sh
+
+      - name: Package the X4a result
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p out7
+          findmnt | grep "$LFS" && { echo "virtual file systems still mounted"; exit 1; } || true
+          sudo tar -C "$LFS" --numeric-owner \
+              --exclude=./sources --exclude=./build --exclude=./xlinos-base --exclude=./tmp/'*' \
+              -cf - . | zstd -T0 -10 > out7/xlinos-x4a-rootfs.tar.zst
+          ls -l out7
+
+      - name: Upload the state of a failed X4a build
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xlinos-x4a-failure-state
+          path: |
+            ${{ env.LFS }}/.xlinos-x3b
+            ${{ env.LFS }}/build/**/meson-logs/meson-log.txt
+            ${{ env.LFS }}/build/**/config.log
+          include-hidden-files: true
+          retention-days: 3
+          if-no-files-found: ignore
+
   x3b3:
     name: Image with the Xlin kernel, QEMU boot, U8 test
-    needs: x3b2
+    needs: x4a
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -234,11 +306,11 @@ jobs:
       - name: Download the pinned Xlin release package
         run: scripts/fetch-kernel-package.sh kernel-download
 
-      - name: Restore the X3b-2 result
+      - name: Restore the X4a result
         uses: actions/cache/restore@v4
         with:
-          path: out4/xlinos-x3b2-rootfs.tar.zst
-          key: x3b2-result-${{ hashFiles('base/upstream/**', 'base/x3a-sources.list', 'base/x3b1-sources.list', 'base/build-x3b1.sh', 'base/scripts/chroot-host.sh', 'base/scripts/chroot-common.sh', 'base/scripts/in-chroot-x3b1.sh', 'base/scripts/stages-ch7.sh', 'base/scripts/stages-ch8a.sh', 'base/scripts/stages-ch8b.sh', 'base/scripts/fetch-sources.sh', 'base/build-x3a.sh', 'base/scripts/common.sh', 'base/scripts/stages-ch5.sh', 'base/scripts/stages-ch6.sh', 'base/x3b2-sources.list', 'base/build-x3b2.sh', 'base/scripts/in-chroot-x3b2.sh', 'base/scripts/stages-ch8c.sh', 'base/scripts/stages-ch8d.sh') }}
+          path: out7/xlinos-x4a-rootfs.tar.zst
+          key: x4a-result-${{ hashFiles('base/upstream/**', 'base/x3a-sources.list', 'base/x3b1-sources.list', 'base/build-x3b1.sh', 'base/scripts/chroot-host.sh', 'base/scripts/chroot-common.sh', 'base/scripts/in-chroot-x3b1.sh', 'base/scripts/stages-ch7.sh', 'base/scripts/stages-ch8a.sh', 'base/scripts/stages-ch8b.sh', 'base/scripts/fetch-sources.sh', 'base/build-x3a.sh', 'base/scripts/common.sh', 'base/scripts/stages-ch5.sh', 'base/scripts/stages-ch6.sh', 'base/x3b2-sources.list', 'base/build-x3b2.sh', 'base/scripts/in-chroot-x3b2.sh', 'base/scripts/stages-ch8c.sh', 'base/scripts/stages-ch8d.sh', 'base/build-x4a.sh', 'base/scripts/in-chroot-x4a.sh', 'base/scripts/stages-x4a.sh', 'base/scripts/fetch-extra-sources.sh', 'base/x4a-extra-sources.txt') }}
           fail-on-cache-miss: true
 
       - name: Install host tools
@@ -250,10 +322,10 @@ jobs:
       - name: Verify the kernel package against the pin
         run: scripts/verify-kernel-package.sh kernel-download kernel-verified
 
-      - name: Unpack the X3b-2 result
+      - name: Unpack the X4a result
         run: |
           sudo mkdir -p "$LFS"
-          zstd -dc out4/xlinos-x3b2-rootfs.tar.zst | sudo tar -x -p --numeric-owner -C "$LFS"
+          zstd -dc out7/xlinos-x4a-rootfs.tar.zst | sudo tar -x -p --numeric-owner -C "$LFS"
           sudo chown "$(id -u):$(id -g)" "$LFS"
           df -h "$LFS"
 
@@ -281,7 +353,7 @@ jobs:
 
   x3c:
     name: GPT disk with GRUB, UEFI boot in QEMU
-    needs: x3b2
+    needs: x4a
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -294,11 +366,11 @@ jobs:
       - name: Download the pinned Xlin release package
         run: scripts/fetch-kernel-package.sh kernel-download
 
-      - name: Restore the X3b-2 result
+      - name: Restore the X4a result
         uses: actions/cache/restore@v4
         with:
-          path: out4/xlinos-x3b2-rootfs.tar.zst
-          key: x3b2-result-${{ hashFiles('base/upstream/**', 'base/x3a-sources.list', 'base/x3b1-sources.list', 'base/build-x3b1.sh', 'base/scripts/chroot-host.sh', 'base/scripts/chroot-common.sh', 'base/scripts/in-chroot-x3b1.sh', 'base/scripts/stages-ch7.sh', 'base/scripts/stages-ch8a.sh', 'base/scripts/stages-ch8b.sh', 'base/scripts/fetch-sources.sh', 'base/build-x3a.sh', 'base/scripts/common.sh', 'base/scripts/stages-ch5.sh', 'base/scripts/stages-ch6.sh', 'base/x3b2-sources.list', 'base/build-x3b2.sh', 'base/scripts/in-chroot-x3b2.sh', 'base/scripts/stages-ch8c.sh', 'base/scripts/stages-ch8d.sh') }}
+          path: out7/xlinos-x4a-rootfs.tar.zst
+          key: x4a-result-${{ hashFiles('base/upstream/**', 'base/x3a-sources.list', 'base/x3b1-sources.list', 'base/build-x3b1.sh', 'base/scripts/chroot-host.sh', 'base/scripts/chroot-common.sh', 'base/scripts/in-chroot-x3b1.sh', 'base/scripts/stages-ch7.sh', 'base/scripts/stages-ch8a.sh', 'base/scripts/stages-ch8b.sh', 'base/scripts/fetch-sources.sh', 'base/build-x3a.sh', 'base/scripts/common.sh', 'base/scripts/stages-ch5.sh', 'base/scripts/stages-ch6.sh', 'base/x3b2-sources.list', 'base/build-x3b2.sh', 'base/scripts/in-chroot-x3b2.sh', 'base/scripts/stages-ch8c.sh', 'base/scripts/stages-ch8d.sh', 'base/build-x4a.sh', 'base/scripts/in-chroot-x4a.sh', 'base/scripts/stages-x4a.sh', 'base/scripts/fetch-extra-sources.sh', 'base/x4a-extra-sources.txt') }}
           fail-on-cache-miss: true
 
       - name: Install host tools
@@ -310,10 +382,10 @@ jobs:
       - name: Verify the kernel package against the pin
         run: scripts/verify-kernel-package.sh kernel-download kernel-verified
 
-      - name: Unpack the X3b-2 result
+      - name: Unpack the X4a result
         run: |
           sudo mkdir -p "$LFS"
-          zstd -dc out4/xlinos-x3b2-rootfs.tar.zst | sudo tar -x -p --numeric-owner -C "$LFS"
+          zstd -dc out7/xlinos-x4a-rootfs.tar.zst | sudo tar -x -p --numeric-owner -C "$LFS"
           sudo chown "$(id -u):$(id -g)" "$LFS"
           df -h "$LFS"
 
