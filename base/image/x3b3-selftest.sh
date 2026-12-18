@@ -66,7 +66,7 @@ if grep -q '^x4a=complete' /.xlinos-x3b/BUILD-INFO 2>/dev/null; then
   chk "passwd is linked with libpam" sh -c 'ldd /usr/bin/passwd | grep -q libpam.so'
   chk "pam_unix.so is installed" test -s /usr/lib/security/pam_unix.so
   chk "PAM files for login, passwd, su and others" sh -c 'for f in login passwd su chpasswd useradd other system-auth; do test -s /etc/pam.d/$f || exit 1; done'
-  chk "no PAM file allows empty passwords (no nullok)" sh -c '! grep -rq nullok /etc/pam.d'
+  chk "no PAM file allows empty passwords (no nullok)" sh -c '! cat /etc/pam.d/* | grep -v "^[[:space:]]*#" | grep -q nullok'
   chk "systemd itself is intact after the PAM install" test -x /usr/lib/systemd/systemd
   cat > /tmp/pamcheck.py <<'PYEOF'
 import ctypes, os, sys
