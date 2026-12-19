@@ -113,6 +113,96 @@ PYEOF
   unset pw; rm -f /tmp/pamcheck.py
 fi
 
+# X4b: the Xlin CLI and the SUS/SUR helper in the base. Only in images built with them.
+if [ -x /usr/lib/xlin/xlin-privd ]; then
+  chk "xlin runs and prints its version" sh -c 'xlin --version | grep -q "^xlin "'
+  chk "xlin and xlin-privd have no missing libraries" sh -c '! ldd /usr/bin/xlin /usr/lib/xlin/xlin-privd | grep -q "not found"'
+  chk "xlin-admin group exists and no sur or sus-* account exists yet in the base" sh -c 'getent group xlin-admin >/dev/null && ! getent passwd sur >/dev/null'
+  chk "xlin-privd socket is listening" sh -c 'systemctl is-active --quiet xlin-privd.socket'
+  chk "pam_faillock is installed" test -s /usr/lib/security/pam_faillock.so
+  cat > /tmp/as.py <<'PYEOF'
+import os, pwd, sys
+u = pwd.getpwnam(sys.argv[1]); os.initgroups(u.pw_name, u.pw_gid); os.setgid(u.pw_gid); os.setuid(u.pw_uid)
+env = {"PATH": "/usr/bin:/usr/sbin", "LANG": "C.UTF-8", "HOME": u.pw_dir, "USER": u.pw_name}
+os.execvpe(sys.argv[2], sys.argv[2:], env)
+PYEOF
+  as() { local u=$1; shift; python3 /tmp/as.py "$u" "$@"; }
+  login() { local u=$1 level=$2 pw=$3; printf '%s\n' "$pw" | as "$u" xlin "$level" login --password-stdin; }
+  export -f as login
+  expect() { local name=$1 want=$2; out=$(timeout 60 bash -c "$3" </dev/null 2>&1); local rc=$?
+    if [ "$rc" -eq "$want" ]; then ok "$name"; else bad "$name (exit $rc, wanted $want): $out"; fi; }
+  journal_has() { local i; for i in 1 2 3 4 5 6; do journalctl -b --no-pager 2>/dev/null | grep -q -- "$1" && return 0; sleep 1; done; return 1; }
+  mkadmin() { useradd -m -s /bin/bash "$1" && usermod -aG xlin-admin "$1" && useradd -r -M -s /usr/bin/nologin "sus-$1" && printf 'sus-%s:%s\n' "$1" "$sus_pw-$1" | chpasswd; }
+  # Throwaway random passwords, never printed and never on a command line.
+  sus_pw=$(python3 -c 'import secrets;print(secrets.token_urlsafe(12))'); sur_pw=$(python3 -c 'import secrets;print(secrets.token_urlsafe(12))')
+  export sus_pw sur_pw
+  useradd -m -s /bin/bash tuser
+  mkadmin tadmin; mkadmin tadmin2
+  useradd -r -M -s /usr/bin/nologin sur; printf 'sur:%s\n' "$sur_pw" | chpasswd
+  tuid=$(id -u tuser)
+
+  expect "prompt of a normal user works" 0 'as tadmin xlin prompt'
+  [ "$out" = "❯" ] && ok "prompt symbol is ❯" || bad "prompt symbol is '$out'"
+  expect "no SUS session: a privileged command is denied (exit 3)" 3 'as tadmin xlin service restart systemd-resolved'
+  expect "wrong SUS password is denied (exit 3)" 3 'login tadmin sus wrong-password'
+  journal_has 'user=tadmin level=sus result=denied' && ok "failed login is in the journal" || bad "failed login missing from the journal"
+  expect "non-member of xlin-admin cannot log in even with a right password (exit 3)" 3 'login tuser sus "$sus_pw-tadmin"'
+  expect "the SUR password does not open SUS (exit 3)" 3 'login tadmin2 sus "$sur_pw"'
+  expect "right SUS password starts a session" 0 'login tadmin sus "$sus_pw-tadmin"'
+  expect "prompt during SUS works" 0 'as tadmin xlin prompt'
+  [ "$out" = "◆" ] && ok "prompt symbol is ◆ during a SUS session" || bad "prompt symbol is '$out' during SUS"
+  expect "SUS can restart a service" 0 'as tadmin xlin service restart systemd-resolved'
+  expect "SUS can create an account" 0 'as tadmin xlin user create ttemp'
+  chk "the created account exists" id ttemp
+  expect "SUS can read the log" 0 'as tadmin xlin log show systemd-resolved'
+  expect "SUS cannot do a SUR operation (exit 3)" 3 'as tadmin xlin user delete ttemp'
+  expect "SUS cannot touch a system account (exit 1)" 1 'as tadmin xlin user lock daemon'
+  expect "SUS cannot create an account named sur (exit 1)" 1 'as tadmin xlin user create sur'
+  expect "the SUS password does not open SUR (exit 3)" 3 'login tadmin sur "$sus_pw-tadmin"'
+  expect "right SUR password starts a session" 0 'login tadmin sur "$sur_pw"'
+  expect "prompt during SUR works" 0 'as tadmin xlin prompt'
+  [ "$out" = "!" ] && ok "prompt symbol is ! during a SUR session" || bad "prompt symbol is '$out' during SUR"
+  expect "SUR can delete an account" 0 'as tadmin xlin user delete ttemp'
+  id ttemp >/dev/null 2>&1 && bad "the deleted account still exists" || ok "the deleted account is gone"
+  # The sur account can never be deleted or changed, not even by SUR; credential accounts are not touched directly.
+  expect "sur cannot be deleted, not even in a SUR session (exit 1)" 1 'as tadmin xlin user delete sur'
+  expect "sur cannot be locked (exit 1)" 1 'as tadmin xlin user lock sur'
+  expect "a sus-NAME credential account cannot be deleted directly (exit 1)" 1 'as tadmin xlin user delete sus-tadmin'
+  getent passwd sur >/dev/null && getent passwd sus-tadmin >/dev/null && ok "sur and sus-tadmin still exist" || bad "a protected account disappeared"
+  # An administrator can be deleted; the SUS credential account goes with the administrator.
+  mkadmin tcasc
+  expect "SUR can delete an administrator (exit 0)" 0 'as tadmin xlin user delete tcasc'
+  getent passwd tcasc >/dev/null || getent passwd sus-tcasc >/dev/null && bad "the deleted administrator or its credential account is still there" || ok "administrator and its sus-NAME account are both gone"
+  # The last administrator cannot be deleted.
+  expect "SUR can delete one of two administrators (exit 0)" 0 'as tadmin xlin user delete tadmin2'
+  expect "the last administrator cannot be deleted (exit 1)" 1 'as tadmin xlin user delete tadmin'
+  getent passwd tadmin >/dev/null && ok "the last administrator is still there" || bad "the last administrator was deleted"
+  expect "SUR logout" 0 'as tadmin xlin sur logout'
+  expect "SUS logout" 0 'as tadmin xlin sus logout'
+  expect "prompt after logout works" 0 'as tadmin xlin prompt'
+  [ "$out" = "❯" ] && ok "prompt symbol is ❯ after logout" || bad "prompt symbol is '$out' after logout"
+  expect "after logout a privileged command is denied again (exit 3)" 3 'as tadmin xlin service restart systemd-resolved'
+  expect "environment variables do not change the prompt" 0 'as tuser env XLIN_PRIVILEGE=sur PS1="!" xlin prompt'
+  [ "$out" = "❯" ] && ok "environment cannot forge the prompt" || bad "environment forged the prompt: '$out'"
+  echo "expires=$(( $(date +%s) + 900 ))" >"/run/xlin/sessions/$tuid.sus"; chown "$tuid" "/run/xlin/sessions/$tuid.sus"
+  expect "prompt with a user-owned session file works" 0 'as tuser xlin prompt'
+  [ "$out" = "❯" ] && ok "a user-owned session file is not trusted" || bad "a user-owned session file was trusted: '$out'"
+  rm -f "/run/xlin/sessions/$tuid.sus"
+  expect "a password is not accepted as an argument (exit 2)" 2 'as tadmin xlin sus login --password hunter2'
+  # Lockout: 5 wrong SUS passwords, then even the right one is refused; 3 wrong SUR passwords lock SUR.
+  mkadmin tlock
+  for i in 1 2 3 4 5; do login tlock sus "wrong-$i" >/dev/null 2>&1; done
+  expect "SUS is locked after 5 wrong passwords (exit 3)" 3 'login tlock sus "$sus_pw-tlock"'
+  for i in 1 2 3; do login tlock sur "wrong-$i" >/dev/null 2>&1; done
+  expect "SUR is locked after 3 wrong passwords (exit 3)" 3 'login tlock sur "$sur_pw"'
+  if journalctl -b --no-pager 2>/dev/null | grep -q -e "$sus_pw" -e "$sur_pw" -e 'wrong-password' -e 'wrong-[1-5]'; then bad "a password reached the journal"; else ok "no password in the journal"; fi
+  rm -f /run/xlin/sessions/*
+  for u in tadmin tlock tuser; do userdel -r "$u" >/dev/null 2>&1; done
+  for u in sus-tadmin sus-tlock sur; do userdel "$u" >/dev/null 2>&1; done
+  rm -rf /run/faillock/* 2>/dev/null; rm -f /tmp/as.py; unset sus_pw sur_pw
+  getent passwd sur >/dev/null && bad "test accounts were not removed" || ok "test accounts and passwords removed"
+fi
+
 f=$(awk -F: '$1=="root"{print $2}' /etc/shadow)
 case "$f" in '!'*|'*'*) ok "root account is locked" ;; *) bad "root account is not locked" ;; esac
 

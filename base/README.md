@@ -13,6 +13,7 @@ Roadmap Stage 5 builds the XlinOS base system from source with the method of **L
 | **X3b-3** | Xlin kernel modules + small system configuration, ext4 root image, boot in QEMU + OVMF with the pinned Xlin kernel, glibc 2.44 on kernel 6.18 check (open item U8) | Merged (PR #20) |
 | **X3c** | GPT disk image: EFI system partition with GRUB (x86_64-efi, standalone) + ext4 root; boots through UEFI firmware in QEMU, without handing the kernel to QEMU | Scripts and workflow in this folder; CI result is reported in the pull request |
 | **X4a** | Linux-PAM 1.7.4 (BLFS), shadow 4.20.2 rebuilt with PAM, PAM files for login/passwd/su/useradd and others, no empty passwords. Job `x4a` of `base-x3b3.yml`; the x3b3 and x3c boots now use its result | In review |
+| **X4b** | `xlin` and `xlin-privd` (release builds from this repository) in the base, with the `xlin-sus`/`xlin-sur` PAM services, the `xlin-privd` socket, tmpfiles and the `xlin-admin` group. Account protection in the helper: `sur` is untouchable, the last administrator cannot be deleted. Jobs `x4b` and the boot jobs of `base-x3b3.yml` | In review |
 
 X3a to X3b-2 do not produce a bootable system (no kernel). X3b-3 produces a root image that boots in a virtual machine only.
 
@@ -36,6 +37,7 @@ X3a to X3b-2 do not produce a bootable system (no kernel). X3b-3 produces a root
 | `build-x3b3.sh`, `scripts/boot-x3b3.sh`, `image/` | X3b-3: installs the pinned Xlin kernel's modules and the system configuration, makes the ext4 image (`mke2fs -d`), boots it with `xlin-run` from the kernel package; `image/` holds the self-test service, its script and the U8 C test program |
 | `build-x3c.sh`, `scripts/boot-x3c.sh` | X3c: builds the GRUB EFI program in the chroot, the FAT32 EFI system partition, the GPT disk (fixed partition and file system identifiers), and boots it with QEMU + OVMF |
 | `build-x4a.sh`, `scripts/in-chroot-x4a.sh`, `scripts/stages-x4a.sh`, `scripts/fetch-extra-sources.sh`, `x4a-extra-sources.txt` | X4a: Linux-PAM and shadow with PAM; sources outside the LFS lists (Linux-PAM, MD5 from BLFS, SHA-256 trust on first use) |
+| `build-x4b.sh` | X4b: installs the two binaries and the SUS/SUR files into the X4a result; creates no account |
 | `scripts/check-host.sh` | presence check of the host tools |
 
 The CI workflows are `.github/workflows/base-x3a.yml` and `base-x3b3.yml` (the latter chains X3a, X3b-1, X3b-2 and X3b-3 as cached jobs; `base-x3b1.yml` and `base-x3b2.yml` are kept for manual runs) (X3b-1 first obtains the X3a result from a cache, rebuilding it when its inputs changed). It builds under `/opt/xlinos-lfs` as an unprivileged user (the only root call is the chroot of the smoke test) and uploads `xlinos-x3a-rootfs.tar.zst` as an artifact for 7 days.
@@ -85,6 +87,14 @@ Commands follow the book. Changes are marked `XLINOS:` in the scripts. Current o
 * Configuration from LFS chapter 9, reduced: host name, `/etc/hosts`, `/etc/fstab`, `os-release`, `/etc/shells`, DHCP on `en*`/`eth*` with systemd-networkd, systemd-resolved. No keyboard, console font, locale or time-zone choices beyond the defaults, no login (root stays locked, there is still no user and no password).
 * The **self-test** (`xlinos-x3b3-selftest.service`) is installed in this CI image but does nothing unless `xlinos.selftest` is on the kernel command line. It checks the kernel version, PID 1, systemd state, the network address, a few tools, and runs `image/u8-glibc-kernel-test.c`.
 * **U8 evidence is limited.** The C program exercises 13 kernel interfaces through glibc (threads/clone3/futex, eventfd, epoll, timerfd, getrandom, memfd_create, copy_file_range, statx, close_range, ...) plus everything systemd needs to boot. It shows these work; it does not prove that glibc 2.44 is compatible with every kernel 6.18 behaviour.
+
+## X4b specifics
+
+* Part 2 of 3 (X4c, the first-boot gate, is next). The binaries are built by CI on Ubuntu 24.04 (`cargo build --release --locked`) and run on the base's newer glibc; `build-x4b.sh` checks that every library they need exists in the base (`libpam.so.0` comes from X4a).
+* No account is created in the base: the `sur` account and the first administrator are made by the installer and the first-boot setup (X4c). The boot self-test creates throwaway accounts with random passwords (stored only in memory, passed over standard input) and removes them.
+* The self-test is the Stage 3 test of the live image adapted to the base (no `jq`, no `runuser`: a small Python wrapper drops privileges), plus the new rules: `sur` cannot be deleted or locked even in a SUR session, `sus-NAME` accounts cannot be deleted directly, deleting an administrator removes its credential account, the last administrator cannot be deleted.
+* Limits: a VM boot test only; SUS/SUR still use the Stage 3 model (15 minute sessions, faillock 5 and 3); recovery of the `sur` password (S6) and audit retention (S5) are not done.
+
 
 ## X4a specifics
 
