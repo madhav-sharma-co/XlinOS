@@ -92,7 +92,7 @@ Commands follow the book. Changes are marked `XLINOS:` in the scripts. Current o
 
 * Part 2 of 3 (X4c, the first-boot gate, is next). The binaries are built by CI on Ubuntu 24.04 (`cargo build --release --locked`) and run on the base's newer glibc; `build-x4b.sh` checks that every library they need exists in the base (`libpam.so.0` comes from X4a).
 * No account is created in the base: the `sur` account and the first administrator are made by the installer and the first-boot setup (X4c). The boot self-test creates throwaway accounts with random passwords (stored only in memory, passed over standard input) and removes them.
-* The self-test is the Stage 3 test of the live image adapted to the base (no `jq`, no `runuser`: a small Python wrapper drops privileges), plus the new rules: `sur` cannot be deleted or locked even in a SUR session, `sus-NAME` accounts cannot be deleted directly, deleting an administrator removes its credential account, the last administrator cannot be deleted.
+* The self-test is the Stage 3 test of the live image adapted to the base (no `jq`, no `runuser`: a small Python wrapper drops privileges), plus the new rules (the CLI rejects the names `sur` and `sus-*` with exit 2 before anything reaches the helper, and the helper refuses them again, unit-tested): `sur` cannot be deleted or locked even in a SUR session, `sus-NAME` accounts cannot be deleted directly, deleting an administrator removes its credential account, the last administrator cannot be deleted.
 * Limits: a VM boot test only; SUS/SUR still use the Stage 3 model (15 minute sessions, faillock 5 and 3); recovery of the `sur` password (S6) and audit retention (S5) are not done.
 
 

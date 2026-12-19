@@ -157,7 +157,7 @@ PYEOF
   expect "SUS can read the log" 0 'as tadmin xlin log show systemd-resolved'
   expect "SUS cannot do a SUR operation (exit 3)" 3 'as tadmin xlin user delete ttemp'
   expect "SUS cannot touch a system account (exit 1)" 1 'as tadmin xlin user lock daemon'
-  expect "SUS cannot create an account named sur (exit 1)" 1 'as tadmin xlin user create sur'
+  expect "the CLI refuses an account named sur (exit 2, usage error)" 2 'as tadmin xlin user create sur'
   expect "the SUS password does not open SUR (exit 3)" 3 'login tadmin sur "$sus_pw-tadmin"'
   expect "right SUR password starts a session" 0 'login tadmin sur "$sur_pw"'
   expect "prompt during SUR works" 0 'as tadmin xlin prompt'
@@ -165,9 +165,10 @@ PYEOF
   expect "SUR can delete an account" 0 'as tadmin xlin user delete ttemp'
   id ttemp >/dev/null 2>&1 && bad "the deleted account still exists" || ok "the deleted account is gone"
   # The sur account can never be deleted or changed, not even by SUR; credential accounts are not touched directly.
-  expect "sur cannot be deleted, not even in a SUR session (exit 1)" 1 'as tadmin xlin user delete sur'
-  expect "sur cannot be locked (exit 1)" 1 'as tadmin xlin user lock sur'
-  expect "a sus-NAME credential account cannot be deleted directly (exit 1)" 1 'as tadmin xlin user delete sus-tadmin'
+  # The CLI already rejects these names as invalid (exit 2); the helper refuses them as well (unit-tested in xlin-privd).
+  expect "sur cannot be deleted, not even in a SUR session (exit 2)" 2 'as tadmin xlin user delete sur'
+  expect "sur cannot be locked (exit 2)" 2 'as tadmin xlin user lock sur'
+  expect "a sus-NAME credential account cannot be deleted directly (exit 2)" 2 'as tadmin xlin user delete sus-tadmin'
   getent passwd sur >/dev/null && getent passwd sus-tadmin >/dev/null && ok "sur and sus-tadmin still exist" || bad "a protected account disappeared"
   # An administrator can be deleted; the SUS credential account goes with the administrator.
   mkadmin tcasc
