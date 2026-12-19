@@ -158,6 +158,6 @@ Rules: user name from the effective user; host name is the system host name (def
 | `xlin log show [SERVICE]` | SUS | reads all logs |
 | `xlin user create NAME`, `xlin user lock NAME` | SUS | system accounts refused for lock |
 | `xlin hostname set NAME` | SUS | |
-| `xlin user delete NAME`, `xlin system reboot` | SUR | |
+| `xlin user delete NAME`, `xlin system reboot` | SUR | `user delete` refuses `sur`, `sus-*` credential accounts, system accounts and the last administrator; deleting an administrator also removes its `sus-NAME` credential account |
 
 Exit codes: 0 done, 1 failed, 2 usage, 3 not allowed (no session, wrong password, not in `xlin-admin`, locked out), 4 the helper is not running or `--root` was used. `xlin user info --json` now carries `privilege: {level: user|sus|sur|root, sus: active|inactive, sur: active|inactive}`. None of these commands touch packages.
