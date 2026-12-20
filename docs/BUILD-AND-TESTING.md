@@ -102,3 +102,5 @@ Workflow `.github/workflows/base-x3b3.yml` (X3b-3) runs X3a, X3b-1 and X3b-2 as 
 The `x3c` job of the same workflow builds a GPT disk (`base/build-x3c.sh`: EFI system partition with a standalone GRUB, ext4 root) and boots it with QEMU + OVMF without passing a kernel (`base/scripts/boot-x3c.sh`). Pass criterion: `XLINOS-X3B3: DONE failures=0` and the check that `/sys/firmware/efi` exists, plus checks that root is a partition of a GPT disk selected by PARTUUID and the EFI partition is mounted at `/boot/efi`. Virtual machine only; no Secure Boot; no hardware.
 
 Job `x4a` of `base-x3b3.yml` (step X4a) builds Linux-PAM and rebuilds shadow with PAM on top of the X3b-2 result (`base/build-x4a.sh`); the x3b3 and x3c boot jobs use its result. The in-image self-test then checks PAM with a throwaway account. Pass criterion unchanged: `XLINOS-X3B3: DONE failures=0`.
+
+Job `x4b` builds `xlin` and `xlin-privd` (release); the x3b3 and x3c jobs install them into the X4a result with `base/build-x4b.sh` and the self-test then runs the SUS/SUR tests, including the protection of `sur` and of the last administrator.

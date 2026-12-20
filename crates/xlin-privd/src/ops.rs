@@ -7,7 +7,8 @@
 
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
-use xlin_core::privilege::Op;
+use xlin_core::privilege::{Op, ADMIN_GROUP};
+use xlin_core::user::{GroupEntry, PasswdEntry};
 use xlin_core::{user, Root};
 
 /// Where the system tools live. `/usr/bin` on XlinOS; `/usr/sbin` also exists on some other systems.
@@ -83,6 +84,55 @@ pub fn plan(op: &Op) -> Plan {
     }
 }
 
+/// The credential accounts: `sur` (root credential) and `sus-NAME` (one per administrator). They are not people.
+/// No operation may create, lock or delete them; `sur` in particular can never be deleted or changed.
+pub fn is_credential_account(name: &str) -> bool {
+    name == "sur" || name.starts_with("sus-")
+}
+
+/// Refuses an operation that names a credential account.
+fn check_not_credential(name: &str) -> Result<(), String> {
+    if name == "sur" {
+        Err("the 'sur' account is protected: it can never be created, locked, changed or deleted here".to_string())
+    } else if is_credential_account(name) {
+        Err(format!(
+            "'{name}' is an administrator credential account; it is removed together with its administrator"
+        ))
+    } else {
+        Ok(())
+    }
+}
+
+/// The regular accounts that are administrators: members of the admin group (listed, or by primary group).
+fn admin_names(accounts: &[PasswdEntry], groups: &[GroupEntry]) -> Vec<String> {
+    accounts
+        .iter()
+        .filter(|a| a.uid >= FIRST_REGULAR_UID)
+        .filter(|a| {
+            groups
+                .iter()
+                .any(|g| g.name == ADMIN_GROUP && (g.gid == a.gid || g.members.contains(&a.name)))
+        })
+        .map(|a| a.name.clone())
+        .collect()
+}
+
+/// Refuses to delete the last administrator, so the machine is never left without one.
+pub fn check_not_last_admin(
+    name: &str,
+    accounts: &[PasswdEntry],
+    groups: &[GroupEntry],
+) -> Result<(), String> {
+    let admins = admin_names(accounts, groups);
+    if admins.iter().any(|a| a == name) && admins.len() <= 1 {
+        Err(format!(
+            "'{name}' is the last administrator and cannot be deleted"
+        ))
+    } else {
+        Ok(())
+    }
+}
+
 /// Refuses an operation on a system account. The account must exist and be a regular one.
 fn check_regular_account(name: &str) -> Result<(), String> {
     let accounts = user::passwd(&Root::host()).map_err(|e| e.to_string())?;
@@ -104,8 +154,17 @@ fn find_tool(tool: &str) -> Option<PathBuf> {
 
 /// Runs an operation. `Ok` carries its output; `Err` carries the reason it failed.
 pub fn run(op: &Op) -> Result<String, String> {
+    if let Op::UserCreate(name) | Op::UserLock(name) | Op::UserDelete(name) = op {
+        check_not_credential(name)?;
+    }
     if let Op::UserLock(name) | Op::UserDelete(name) = op {
         check_regular_account(name)?;
+    }
+    if let Op::UserDelete(name) = op {
+        let root = Root::host();
+        let accounts = user::passwd(&root).map_err(|e| e.to_string())?;
+        let groups = user::group(&root).map_err(|e| e.to_string())?;
+        check_not_last_admin(name, &accounts, &groups)?;
     }
     if let Op::UserCreate(name) = op {
         let accounts = user::passwd(&Root::host()).map_err(|e| e.to_string())?;
@@ -113,7 +172,22 @@ pub fn run(op: &Op) -> Result<String, String> {
             return Err(format!("the account '{name}' already exists"));
         }
     }
-    let plan = plan(op);
+    let out = run_plan(&plan(op))?;
+    if let Op::UserDelete(name) = op {
+        // An administrator's SUS credential account goes with the administrator.
+        let cred = format!("sus-{name}");
+        let accounts = user::passwd(&Root::host()).map_err(|e| e.to_string())?;
+        if accounts.iter().any(|a| a.name == cred) {
+            run_plan(&Plan {
+                tool: "userdel",
+                args: vec!["--".to_string(), cred],
+            })?;
+        }
+    }
+    Ok(out)
+}
+
+fn run_plan(plan: &Plan) -> Result<String, String> {
     let path = find_tool(plan.tool).ok_or_else(|| format!("{} is not installed", plan.tool))?;
     let output = Command::new(path)
         .args(&plan.args)
@@ -183,6 +257,69 @@ mod tests {
         // Account lookups read /etc/passwd of the machine running the test, which has no such account.
         let err = run(&Op::UserLock("no-such-xlin-test-account".into())).unwrap_err();
         assert!(err.contains("no account"), "{err}");
+    }
+
+    fn pw(name: &str, uid: u32, gid: u32) -> PasswdEntry {
+        PasswdEntry {
+            name: name.into(),
+            uid,
+            gid,
+            home: String::new(),
+            shell: String::new(),
+        }
+    }
+
+    fn admins_group(members: &[&str]) -> GroupEntry {
+        GroupEntry {
+            name: ADMIN_GROUP.into(),
+            gid: 900,
+            members: members.iter().map(|m| (*m).to_string()).collect(),
+        }
+    }
+
+    #[test]
+    fn the_sur_account_is_protected_in_every_operation() {
+        for op in [
+            Op::UserCreate("sur".into()),
+            Op::UserLock("sur".into()),
+            Op::UserDelete("sur".into()),
+        ] {
+            let err = run(&op).unwrap_err();
+            assert!(err.contains("protected"), "{op:?}: {err}");
+        }
+    }
+
+    #[test]
+    fn credential_accounts_cannot_be_touched_directly() {
+        for op in [
+            Op::UserCreate("sus-alice".into()),
+            Op::UserLock("sus-alice".into()),
+            Op::UserDelete("sus-alice".into()),
+        ] {
+            let err = run(&op).unwrap_err();
+            assert!(err.contains("credential account"), "{op:?}: {err}");
+        }
+        assert!(is_credential_account("sur") && is_credential_account("sus-bob"));
+        assert!(!is_credential_account("susan") && !is_credential_account("sudo"));
+    }
+
+    #[test]
+    fn the_last_administrator_cannot_be_deleted() {
+        let accounts = vec![
+            pw("alice", 1000, 1000),
+            pw("bob", 1001, 1001),
+            pw("sur", 998, 998),
+        ];
+        let one = vec![admins_group(&["alice"])];
+        let err = check_not_last_admin("alice", &accounts, &one).unwrap_err();
+        assert!(err.contains("last administrator"), "{err}");
+        // a normal user may be deleted, and so may an administrator when another one remains
+        assert!(check_not_last_admin("bob", &accounts, &one).is_ok());
+        let two = vec![admins_group(&["alice", "bob"])];
+        assert!(check_not_last_admin("alice", &accounts, &two).is_ok());
+        // system accounts in the group do not count as administrators
+        let with_system = vec![admins_group(&["alice", "sur"])];
+        assert!(check_not_last_admin("alice", &accounts, &with_system).is_err());
     }
 
     #[test]

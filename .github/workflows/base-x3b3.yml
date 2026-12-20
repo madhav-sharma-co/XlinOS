@@ -291,9 +291,30 @@ jobs:
           retention-days: 3
           if-no-files-found: ignore
 
+  x4b:
+    name: Xlin CLI and SUS/SUR helper binaries (X4b)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Build xlin and xlin-privd (release)
+        run: |
+          channel=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' rust-toolchain.toml)
+          rustup toolchain install "$channel" --profile minimal
+          rustup default "$channel"
+          cargo build --release --locked -p xlin-cli -p xlin-privd
+          target/release/xlin --version
+          mkdir -p x4b-bin && cp target/release/xlin target/release/xlin-privd x4b-bin/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xlinos-x4b-bin
+          path: x4b-bin
+          retention-days: 3
+
   x3b3:
     name: Image with the Xlin kernel, QEMU boot, U8 test
-    needs: x4a
+    needs: [x4a, x4b]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -329,6 +350,18 @@ jobs:
           sudo chown "$(id -u):$(id -g)" "$LFS"
           df -h "$LFS"
 
+      - name: Add xlin and xlin-privd to the base (X4b)
+        run: |
+          mkdir -p x4b-bin
+      - uses: actions/download-artifact@v4
+        with:
+          name: xlinos-x4b-bin
+          path: x4b-bin
+      - name: Install them with the SUS and SUR files (X4b)
+        run: |
+          chmod +x x4b-bin/xlin x4b-bin/xlin-privd
+          BIN_DIR="$PWD/x4b-bin" bash base/build-x4b.sh
+
       - name: Build the root image
         run: |
           mkdir -p out5
@@ -353,7 +386,7 @@ jobs:
 
   x3c:
     name: GPT disk with GRUB, UEFI boot in QEMU
-    needs: x4a
+    needs: [x4a, x4b]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -388,6 +421,18 @@ jobs:
           zstd -dc out7/xlinos-x4a-rootfs.tar.zst | sudo tar -x -p --numeric-owner -C "$LFS"
           sudo chown "$(id -u):$(id -g)" "$LFS"
           df -h "$LFS"
+
+      - name: Add xlin and xlin-privd to the base (X4b)
+        run: |
+          mkdir -p x4b-bin
+      - uses: actions/download-artifact@v4
+        with:
+          name: xlinos-x4b-bin
+          path: x4b-bin
+      - name: Install them with the SUS and SUR files (X4b)
+        run: |
+          chmod +x x4b-bin/xlin x4b-bin/xlin-privd
+          BIN_DIR="$PWD/x4b-bin" bash base/build-x4b.sh
 
       - name: Build the GPT disk image (EFI system partition with GRUB, ext4 root)
         run: |
