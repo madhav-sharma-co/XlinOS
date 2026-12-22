@@ -361,6 +361,8 @@ jobs:
         run: |
           chmod +x x4b-bin/xlin x4b-bin/xlin-privd
           BIN_DIR="$PWD/x4b-bin" bash base/build-x4b.sh
+      - name: Install the first-boot gate (X4c)
+        run: bash base/build-x4c.sh
 
       - name: Build the root image
         run: |
@@ -433,6 +435,8 @@ jobs:
         run: |
           chmod +x x4b-bin/xlin x4b-bin/xlin-privd
           BIN_DIR="$PWD/x4b-bin" bash base/build-x4b.sh
+      - name: Install the first-boot gate (X4c)
+        run: bash base/build-x4c.sh
 
       - name: Build the GPT disk image (EFI system partition with GRUB, ext4 root)
         run: |
@@ -442,12 +446,18 @@ jobs:
       - name: Boot the disk in QEMU + OVMF through GRUB
         run: bash base/scripts/boot-x3c.sh "$PWD/out6/xlinos-x3c-disk.img" "$PWD/out6/boot-serial.log"
 
+      - name: First boot, setup and login on the serial console (2 boots, X4c)
+        shell: bash
+        run: python3 base/scripts/boot-x4c.py "$PWD/out6/xlinos-x3c-disk.img" "$PWD/x4c-result" | tee x4c-summary.txt
+
       - name: Collect results
         if: always()
         run: |
           mkdir -p result
           cp -f out6/boot-serial.log kernel-verified/pkg/SOURCE-PIN.txt result/ 2>/dev/null || true
           { echo '### XlinOS X3c disk boot'; grep -E 'XLINOS-X3B3:' out6/boot-serial.log 2>/dev/null | sed 's/^.*XLINOS-X3B3:/XLINOS-X3B3:/'; } >>"$GITHUB_STEP_SUMMARY"
+          cp -f x4c-result/firstboot-serial.log result/ 2>/dev/null || true
+          { echo '### XlinOS X4c first boot'; grep -E '^XLINOS-X4C:' x4c-summary.txt 2>/dev/null; } >>"$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
         if: always()

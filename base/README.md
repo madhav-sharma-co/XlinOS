@@ -14,6 +14,7 @@ Roadmap Stage 5 builds the XlinOS base system from source with the method of **L
 | **X3c** | GPT disk image: EFI system partition with GRUB (x86_64-efi, standalone) + ext4 root; boots through UEFI firmware in QEMU, without handing the kernel to QEMU | Scripts and workflow in this folder; CI result is reported in the pull request |
 | **X4a** | Linux-PAM 1.7.4 (BLFS), shadow 4.20.2 rebuilt with PAM, PAM files for login/passwd/su/useradd and others, no empty passwords. Job `x4a` of `base-x3b3.yml`; the x3b3 and x3c boots now use its result | In review |
 | **X4b** | `xlin` and `xlin-privd` (release builds from this repository) in the base, with the `xlin-sus`/`xlin-sur` PAM services, the `xlin-privd` socket, tmpfiles and the `xlin-admin` group. Account protection in the helper: `sur` is untouchable, the last administrator cannot be deleted. Jobs `x4b` and the boot jobs of `base-x3b3.yml` | In review |
+| **X4c** | The first-boot gate: `xlin-firstboot` (console setup of `sur` and the first administrator with separate SUR, login and SUS passwords) and `xlinos-firstboot.service`; every getty waits for it, so there is no login prompt before the setup is done. End-to-end test in the x3c job (2 boots, serial console) | In review |
 
 X3a to X3b-2 do not produce a bootable system (no kernel). X3b-3 produces a root image that boots in a virtual machine only.
 
@@ -38,6 +39,7 @@ X3a to X3b-2 do not produce a bootable system (no kernel). X3b-3 produces a root
 | `build-x3c.sh`, `scripts/boot-x3c.sh` | X3c: builds the GRUB EFI program in the chroot, the FAT32 EFI system partition, the GPT disk (fixed partition and file system identifiers), and boots it with QEMU + OVMF |
 | `build-x4a.sh`, `scripts/in-chroot-x4a.sh`, `scripts/stages-x4a.sh`, `scripts/fetch-extra-sources.sh`, `x4a-extra-sources.txt` | X4a: Linux-PAM and shadow with PAM; sources outside the LFS lists (Linux-PAM, MD5 from BLFS, SHA-256 trust on first use) |
 | `build-x4b.sh` | X4b: installs the two binaries and the SUS/SUR files into the X4a result; creates no account |
+| `build-x4c.sh`, `image/xlin-firstboot`, `image/xlinos-firstboot.service`, `image/xlinos-firstboot-gate.conf`, `scripts/boot-x4c.py` | X4c: the first-boot setup program, its unit, the getty gate and the end-to-end first-boot test |
 | `scripts/check-host.sh` | presence check of the host tools |
 
 The CI workflows are `.github/workflows/base-x3a.yml` and `base-x3b3.yml` (the latter chains X3a, X3b-1, X3b-2 and X3b-3 as cached jobs; `base-x3b1.yml` and `base-x3b2.yml` are kept for manual runs) (X3b-1 first obtains the X3a result from a cache, rebuilding it when its inputs changed). It builds under `/opt/xlinos-lfs` as an unprivileged user (the only root call is the chroot of the smoke test) and uploads `xlinos-x3a-rootfs.tar.zst` as an artifact for 7 days.
@@ -87,6 +89,14 @@ Commands follow the book. Changes are marked `XLINOS:` in the scripts. Current o
 * Configuration from LFS chapter 9, reduced: host name, `/etc/hosts`, `/etc/fstab`, `os-release`, `/etc/shells`, DHCP on `en*`/`eth*` with systemd-networkd, systemd-resolved. No keyboard, console font, locale or time-zone choices beyond the defaults, no login (root stays locked, there is still no user and no password).
 * The **self-test** (`xlinos-x3b3-selftest.service`) is installed in this CI image but does nothing unless `xlinos.selftest` is on the kernel command line. It checks the kernel version, PID 1, systemd state, the network address, a few tools, and runs `image/u8-glibc-kernel-test.c`.
 * **U8 evidence is limited.** The C program exercises 13 kernel interfaces through glibc (threads/clone3/futex, eventfd, epoll, timerfd, getrandom, memfd_create, copy_file_range, statx, close_range, ...) plus everything systemd needs to boot. It shows these work; it does not prove that glibc 2.44 is compatible with every kernel 6.18 behaviour.
+
+## X4c specifics
+
+* Part 3 of 3 of first-boot accounts. Until the machine has a `sur` account and an administrator, `xlinos-firstboot.service` runs on `/dev/console` and every login prompt (`getty@`, `serial-getty@`, `console-getty`, `container-getty@`) waits for it (`Requires=` and `After=` through drop-ins). A unit skipped because the setup is already done counts as satisfied. The setup program only exits with status 0 when it is complete; it ignores Ctrl-C and keeps asking, and on any error it stays closed rather than opening a login.
+* It asks for the SUR password, the administrator's name, the administrator's login password and the SUS password (each twice, typed hidden, at least 8 characters, all three different). The accounts `sur`, `NAME` (member of `xlin-admin`) and `sus-NAME` are created in one step and removed again if a step fails; passwords go to `chpasswd` over standard input only. The root account stays locked. A state with `sur` but no administrator (or the reverse) is treated as damaged and keeps the gate closed.
+* CI boot self-test boots (kernel command line `xlinos.selftest`) skip the setup, because they create their own throwaway accounts. The real first boot is tested by `scripts/boot-x4c.py` in the x3c job: boot 1 on a fresh disk (setup appears, no login prompt before it ends, bad names and passwords refused, accounts created, root and a wrong password refused at the real login, the administrator logs in, SUS and SUR sessions work, SUR reboot), boot 2 on the same disk (no setup, login works). Passwords are random, typed over the serial console and removed from the saved transcript.
+* Not done: the installer (it should create `sur` before first boot; until then the first-boot setup does), recovery of a forgotten SUR password (S6), a graphical setup, localisation, hardware test.
+
 
 ## X4b specifics
 

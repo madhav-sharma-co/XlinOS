@@ -204,6 +204,23 @@ PYEOF
   getent passwd sur >/dev/null && bad "test accounts were not removed" || ok "test accounts and passwords removed"
 fi
 
+# X4c: the first-boot gate is installed (the real first boot is tested separately, see boot-x4c.py).
+if [ -x /usr/lib/xlin/xlin-firstboot ]; then
+  chk "first-boot setup unit is enabled" sh -c 'systemctl is-enabled --quiet xlinos-firstboot.service'
+  chk "first-boot unit is skipped in a self-test boot, not failed" sh -c '[ "$(systemctl is-active xlinos-firstboot.service)" != failed ]'
+  chk "every getty unit waits for the first-boot setup" sh -c 'for u in getty@.service serial-getty@.service console-getty.service container-getty@.service; do systemctl cat $u | grep -q "Requires=xlinos-firstboot.service" || exit 1; done'
+  chk "no first-boot marker in the image" sh -c '[ ! -e /var/lib/xlinos/firstboot-done ]'
+  chk "first-boot name and password rules (python)" python3 - <<'PYEOF'
+import importlib.machinery, importlib.util
+l = importlib.machinery.SourceFileLoader("fb", "/usr/lib/xlin/xlin-firstboot"); s = importlib.util.spec_from_loader("fb", l)
+m = importlib.util.module_from_spec(s); l.exec_module(m)
+assert m.check_name("madhav", {"alice": 1000}) is None
+for bad in ["sur", "root", "sus-x", "1abc", "a b", "", "x" * 40, "alice", "systemd-x"]:
+    assert m.check_name(bad, {"alice": 1000}), bad
+assert m.check_password("short") and not m.check_password("long-enough")
+PYEOF
+fi
+
 f=$(awk -F: '$1=="root"{print $2}' /etc/shadow)
 case "$f" in '!'*|'*'*) ok "root account is locked" ;; *) bad "root account is not locked" ;; esac
 

@@ -1,0 +1,294 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Axion Co.
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""End-to-end test of the first boot of the X3c disk image (QEMU + OVMF + GRUB, serial console).
+
+Boot 1 (fresh disk, no accounts): the first-boot setup must appear, no login prompt may appear before it is
+finished, bad input must be refused, then the accounts are created and a real login through agetty, login and PAM
+must work (also: root is refused, a wrong password is refused, SUS and SUR logins work for the new administrator).
+Boot 2 (same disk): no setup, straight to the login prompt; login works again.
+Passwords are random, typed over the serial console with echo off, and removed from every saved log.
+Usage: boot-x4c.py DISK_IMAGE RESULT_DIR
+"""
+import os
+import re
+import secrets
+import shutil
+import socket
+import subprocess
+import sys
+import threading
+import time
+
+disk, outdir = sys.argv[1], sys.argv[2]
+os.makedirs(outdir, exist_ok=True)
+work = os.path.join(outdir, "x4c-work")
+os.makedirs(work, exist_ok=True)
+run_img = os.path.join(work, "disk.img")
+sock_path = os.path.join(work, "serial.sock")
+
+
+def first(paths):
+    return next((p for p in paths if os.path.exists(p)), None)
+
+
+code = first(["/usr/share/OVMF/OVMF_CODE_4M.fd", "/usr/share/OVMF/OVMF_CODE.fd"])
+vars_src = first(["/usr/share/OVMF/OVMF_VARS_4M.fd", "/usr/share/OVMF/OVMF_VARS.fd"])
+if not code or not vars_src:
+    sys.exit("OVMF not installed")
+subprocess.run(["cp", "--sparse=always", disk, run_img], check=True)
+vars_img = os.path.join(work, "vars.fd")
+shutil.copy(vars_src, vars_img)
+accel = "kvm" if os.access("/dev/kvm", os.W_OK) else "tcg"
+print("QEMU acceleration:", accel, flush=True)
+
+SECRETS = {}
+fails = 0
+transcript = []
+
+
+def redact(text):
+    for name, value in SECRETS.items():
+        text = text.replace(value, "<%s>" % name)
+    return text
+
+
+def say(line):
+    print("XLINOS-X4C: " + line, flush=True)
+
+
+def check(what, ok, detail=""):
+    global fails
+    if ok:
+        say("PASS " + what)
+    else:
+        fails += 1
+        say("FAIL " + what + (" :: " + detail if detail else ""))
+    return ok
+
+
+class Console:
+    """The VM's serial console over a unix socket, collected in a background thread."""
+
+    def __init__(self):
+        self.buf = ""
+        self.pos = 0
+        self.sock = None
+        self.lock = threading.Lock()
+        deadline = time.time() + 60
+        while True:
+            try:
+                s = socket.socket(socket.AF_UNIX)
+                s.connect(sock_path)
+                self.sock = s
+                break
+            except OSError:
+                s.close()
+                if time.time() > deadline:
+                    raise
+                time.sleep(0.5)
+        threading.Thread(target=self.reader, daemon=True).start()
+
+    def reader(self):
+        while True:
+            try:
+                data = self.sock.recv(4096)
+            except OSError:
+                return
+            if not data:
+                return
+            with self.lock:
+                self.buf += data.decode("utf-8", "replace")
+
+    def send(self, text):
+        self.sock.sendall(text.encode())
+
+    def expect(self, pattern, timeout):
+        rx = re.compile(pattern)
+        end = time.time() + timeout
+        while time.time() < end:
+            with self.lock:
+                m = rx.search(self.buf, self.pos)
+                if m:
+                    self.pos = m.end()
+                    return True
+            time.sleep(0.2)
+        return False
+
+    def seen(self, pattern):
+        with self.lock:
+            return re.search(pattern, self.buf) is not None
+
+    def text_since(self, pos):
+        with self.lock:
+            return self.buf[pos:]
+
+    def close(self):
+        transcript.append(self.buf)
+        try:
+            self.sock.close()
+        except OSError:
+            pass
+
+
+def launch():
+    if os.path.exists(sock_path):
+        os.unlink(sock_path)
+    return subprocess.Popen([
+        "qemu-system-x86_64", "-machine", "q35,accel=" + accel, "-cpu", "max", "-smp", "2", "-m", "4096",
+        "-no-reboot", "-display", "none", "-monitor", "none",
+        "-drive", "if=pflash,format=raw,readonly=on,file=" + code,
+        "-drive", "if=pflash,format=raw,file=" + vars_img,
+        "-drive", "if=none,id=d0,file=%s,format=raw" % run_img, "-device", "virtio-blk-pci,drive=d0",
+        "-netdev", "user,id=n0", "-device", "virtio-net-pci,netdev=n0", "-device", "virtio-rng-pci",
+        "-serial", "unix:%s,server=on,wait=off" % sock_path,
+    ])
+
+
+counter = [0]
+
+
+def shell(con, command, timeout=60):
+    """Runs COMMAND in the logged-in shell and returns its output (the typed command echo is cut off)."""
+    counter[0] += 1
+    token = "END%d" % counter[0]
+    start = con.pos
+    con.send("%s; echo %s_$((1+1))\n" % (command, token))
+    ok = con.expect(token + "_2", timeout)
+    text = con.text_since(start)
+    return text.split(token + "_2")[0] if ok else None
+
+
+def login(con, user, password, expect_ok=True):
+    if not con.expect(r"login: ", 180):
+        return False
+    con.send(user + "\n")
+    if not con.expect(r"Password: ", 60):
+        return False
+    con.send(password + "\n")
+    if not expect_ok:
+        return con.expect(r"Login incorrect", 90)
+    con.send("echo READY_$((20+22))\n")
+    return con.expect(r"READY_42", 90)
+
+
+def wait_exit(proc, timeout):
+    try:
+        proc.wait(timeout=timeout)
+        return True
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait()
+        return False
+
+
+def sur_reboot(con, proc, name, what):
+    """SUR login and a reboot (QEMU runs with -no-reboot, so the machine's reboot ends the QEMU process)."""
+    con.send("xlin sur login\n")
+    ok = con.expect(r"SUR password: ", 30)
+    con.send(SECRETS["sur_pw"] + "\n")
+    check(what + ": SUR login", ok and con.expect(r"\S", 5))
+    out = shell(con, "xlin prompt")
+    check(what + ": prompt symbol is ! during SUR", out is not None and "!" in out.replace("xlin prompt", ""), repr(out))
+    con.send("xlin system reboot\n")
+    check(what + ": SUR reboot ends the machine", wait_exit(proc, 240))
+
+
+def main():
+    name = "xa" + secrets.token_hex(3)
+    SECRETS.update({
+        "sur_pw": secrets.token_urlsafe(14), "login_pw": secrets.token_urlsafe(14), "sus_pw": secrets.token_urlsafe(14),
+        "wrong_pw": secrets.token_urlsafe(14), "short_pw": "Sh0rt",
+    })
+    sur_pw, login_pw, sus_pw = SECRETS["sur_pw"], SECRETS["login_pw"], SECRETS["sus_pw"]
+
+    # ---- boot 1: fresh disk, no accounts
+    proc = launch()
+    con = Console()
+    check("boot 1: the first-boot setup appears", con.expect(r"FIRST-BOOT SETUP", 900))
+    check("boot 1: it asks for the SUR password", con.expect(r"SUR password: ", 60))
+    time.sleep(20)
+    check("boot 1: no login prompt is shown before the setup is finished", not con.seen(r"xlinos login: "))
+    con.send(SECRETS["short_pw"] + "\n")
+    check("a short password is refused", con.expect(r"at least 8 characters", 30))
+    check("it asks for the SUR password again", con.expect(r"SUR password: ", 30))
+    con.send(sur_pw + "\n"); con.expect(r"SUR password again: ", 30)
+    con.send(sur_pw + "x\n")
+    check("two different entries are refused", con.expect(r"do not match", 30))
+    con.expect(r"SUR password: ", 30); con.send(sur_pw + "\n"); con.expect(r"SUR password again: ", 30); con.send(sur_pw + "\n")
+    con.expect(r"Administrator name: ", 30)
+    for bad, pat, what in (("sur", r"not allowed", "the name sur"), ("Bad Name", r"use 1 to 31", "an invalid name"),
+                           ("sus-" + name, r"not allowed", "a sus- name"), ("root", r"not allowed", "the name root")):
+        con.send(bad + "\n")
+        check(what + " is refused", con.expect(pat, 30))
+        con.expect(r"Administrator name: ", 30)
+    con.send(name + "\n")
+    con.expect(r"password: ", 30)
+    con.send(sur_pw + "\n")
+    check("the login password must differ from the SUR password", con.expect(r"must be different", 30))
+    con.expect(r"password: ", 30); con.send(login_pw + "\n"); con.expect(r"password again: ", 30); con.send(login_pw + "\n")
+    con.expect(r"password: ", 30)
+    con.send(login_pw + "\n")
+    check("the SUS password must differ from the login password", con.expect(r"must be different", 30))
+    con.expect(r"password: ", 30); con.send(sus_pw + "\n"); con.expect(r"password again: ", 30); con.send(sus_pw + "\n")
+    check("the setup completes", con.expect(r"Setup complete", 120))
+    check("boot 1: the login prompt appears after the setup", con.expect(r"xlinos login: ", 180))
+    con.send("root\n")
+    check("root cannot log in", con.expect(r"Password: ", 30) and (con.send(sus_pw + "\n") or True) and con.expect(r"Login incorrect", 90))
+    con.expect(r"login: ", 60); con.send(name + "\n"); con.expect(r"Password: ", 30); con.send(SECRETS["wrong_pw"] + "\n")
+    check("a wrong password is refused", con.expect(r"Login incorrect", 90))
+    con.expect(r"login: ", 60); con.send(name + "\n"); con.expect(r"Password: ", 30); con.send(login_pw + "\n")
+    con.send("echo READY_$((20+22))\n")
+    check("the administrator can log in on the serial console", con.expect(r"READY_42", 90))
+    out = shell(con, "id -nG")
+    check("the administrator is in xlin-admin", out is not None and "xlin-admin" in out.replace("id -nG", ""), repr(out))
+    out = shell(con, "id -u")
+    uids = [l.strip() for l in (out or "").replace("id -u", "").splitlines() if l.strip().isdigit()]
+    check("the administrator is a regular account, not root", bool(uids) and int(uids[-1]) >= 1000, repr(out))
+    out = shell(con, "getent passwd sur sus-%s | cut -d: -f1,7" % name)
+    check("sur and sus-NAME exist with no login shell", out is not None and "sur:/usr/bin/false" in out and ("sus-%s:/usr/bin/false" % name) in out, repr(out))
+    out = shell(con, "test -e /var/lib/xlinos/firstboot-done && echo MARKED")
+    check("the first-boot marker exists", out is not None and "MARKED" in out.replace("echo MARKED", ""), repr(out))
+    con.send("xlin sus login\n")
+    ok = con.expect(r"SUS password: ", 30)
+    con.send(sus_pw + "\n")
+    out = shell(con, "xlin prompt")
+    check("SUS login works for the new administrator (prompt ◆)", ok and out is not None and "◆" in out, repr(out))
+    sur_reboot(con, proc, name, "boot 1")
+    con.close()
+
+    # ---- boot 2: same disk
+    proc = launch()
+    con = Console()
+    check("boot 2: the login prompt appears", con.expect(r"xlinos login: ", 900))
+    check("boot 2: the first-boot setup does not run again", not con.seen(r"FIRST-BOOT SETUP"))
+    con.send(name + "\n")
+    ok = con.expect(r"Password: ", 30)
+    con.send(login_pw + "\n")
+    con.send("echo READY_$((20+22))\n")
+    check("boot 2: the administrator can log in", ok and con.expect(r"READY_42", 90))
+    out = shell(con, "xlin prompt")
+    check("boot 2: prompt symbol is ❯ for a normal session", out is not None and "❯" in out, repr(out))
+    sur_reboot(con, proc, name, "boot 2")
+    con.close()
+
+
+try:
+    main()
+except Exception as err:  # keep the report honest
+    fails += 1
+    say("FAIL test driver error: %s: %s" % (type(err).__name__, err))
+finally:
+    log = redact("\n=====\n".join(transcript))
+    with open(os.path.join(outdir, "firstboot-serial.log"), "w", encoding="utf-8") as f:
+        f.write(log)
+    for p in (run_img,):
+        try:
+            os.unlink(p)
+        except OSError:
+            pass
+    if fails:
+        print("---- last 60 lines of the redacted console transcript ----")
+        print("\n".join(log.splitlines()[-60:]))
+    say("DONE failures=%d" % fails)
+    sys.exit(1 if fails else 0)
