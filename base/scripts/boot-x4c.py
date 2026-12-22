@@ -168,8 +168,17 @@ def login(con, user, password, expect_ok=True):
     con.send(password + "\n")
     if not expect_ok:
         return con.expect(r"Login incorrect", 90)
-    con.send("echo READY_$((20+22))\n")
-    return con.expect(r"READY_42", 90)
+    return wait_shell(con, 90)
+
+
+def wait_shell(con, timeout=120):
+    """After a login, characters typed before the shell starts are dropped: retry until the shell answers."""
+    end = time.time() + timeout
+    while time.time() < end:
+        con.send("echo READY_$((20+22))\n")
+        if con.expect(r"READY_42", 6):
+            return True
+    return False
 
 
 def wait_exit(proc, timeout):
@@ -238,8 +247,7 @@ def main():
     con.expect(r"login: ", 60); con.send(name + "\n"); con.expect(r"Password: ", 30); con.send(SECRETS["wrong_pw"] + "\n")
     check("a wrong password is refused", con.expect(r"Login incorrect", 90))
     con.expect(r"login: ", 60); con.send(name + "\n"); con.expect(r"Password: ", 30); con.send(login_pw + "\n")
-    con.send("echo READY_$((20+22))\n")
-    check("the administrator can log in on the serial console", con.expect(r"READY_42", 90))
+    check("the administrator can log in on the serial console", wait_shell(con))
     out = shell(con, "id -nG")
     check("the administrator is in xlin-admin", out is not None and "xlin-admin" in out.replace("id -nG", ""), repr(out))
     out = shell(con, "id -u")
@@ -265,8 +273,7 @@ def main():
     con.send(name + "\n")
     ok = con.expect(r"Password: ", 30)
     con.send(login_pw + "\n")
-    con.send("echo READY_$((20+22))\n")
-    check("boot 2: the administrator can log in", ok and con.expect(r"READY_42", 90))
+    check("boot 2: the administrator can log in", ok and wait_shell(con))
     out = shell(con, "xlin prompt")
     check("boot 2: prompt symbol is ❯ for a normal session", out is not None and "❯" in out, repr(out))
     sur_reboot(con, proc, name, "boot 2")
