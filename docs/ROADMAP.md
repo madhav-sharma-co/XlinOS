@@ -109,7 +109,7 @@ Exit: a root filesystem is assembled from pinned inputs and passes structural ch
 ## M3 — First XlinOS boot
 Status: not started.
 
-- [ ] Build initramfs integration that mounts and enters the root filesystem.
+- [x] Initramfs: **not needed for the current kernel (decision 2026-12-23).** The Xlin v1.0.0 config builds in NVMe, SATA/AHCI, USB storage, virtio, ext4 and vfat, so `root=PARTUUID=...` boots without one (tested in QEMU with virtio only; NVMe/SATA/USB are built in by config, not yet tried on hardware). It would only help for eMMC/SD roots (`MMC_BLOCK` and `MMC_SDHCI` are modules) and for encrypted or LVM roots, which the kernel cannot do at all today (`BLK_DEV_DM`/`DM_CRYPT` are not set). Revisit when the kernel gains those (a change in the Xlin repository).
 - [ ] Assemble a UEFI-bootable x86_64 disk image.
 - [ ] Boot using QEMU + OVMF.
 - [ ] Reach XlinOS userspace login or controlled serial shell.
