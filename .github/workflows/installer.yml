@@ -1,0 +1,27 @@
+name: Installer disk step
+
+on:
+  push:
+    paths: ['base/installer/**', '.github/workflows/installer.yml']
+  pull_request:
+    paths: ['base/installer/**', '.github/workflows/installer.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  disk:
+    name: Partition and format an image (xlin-install-disk)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Install tools
+        run: sudo apt-get update -q && sudo apt-get install -y -q gdisk dosfstools e2fsprogs
+      - name: Run the test
+        run: sudo bash base/installer/test-install-disk.sh | tee installer-summary.txt
+      - name: Summary
+        if: always()
+        run: |
+          { echo '### XlinOS installer: disk step'; echo '```'; cat installer-summary.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
