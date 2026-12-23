@@ -103,4 +103,6 @@ The `x3c` job of the same workflow builds a GPT disk (`base/build-x3c.sh`: EFI s
 
 Job `x4a` of `base-x3b3.yml` (step X4a) builds Linux-PAM and rebuilds shadow with PAM on top of the X3b-2 result (`base/build-x4a.sh`); the x3b3 and x3c boot jobs use its result. The in-image self-test then checks PAM with a throwaway account. Pass criterion unchanged: `XLINOS-X3B3: DONE failures=0`.
 
+Step X4c adds the first-boot gate; the x3c job boots the disk twice and drives the setup and login over the serial console (`base/scripts/boot-x4c.py`, lines `XLINOS-X4C:`, pass criterion `DONE failures=0`).
+
 Job `x4b` builds `xlin` and `xlin-privd` (release); the x3b3 and x3c jobs install them into the X4a result with `base/build-x4b.sh` and the self-test then runs the SUS/SUR tests, including the protection of `sur` and of the last administrator.

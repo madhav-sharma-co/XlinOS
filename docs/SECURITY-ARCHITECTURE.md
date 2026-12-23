@@ -84,7 +84,7 @@ Decided while implementing (documented here so they can be reviewed):
 - Passwords are read from a terminal with echo off or from standard input (`--password-stdin`), never from arguments; they are sent over the local socket only, wiped from memory after use on a best-effort basis, and never logged.
 - Only the helper crate `xlin-privd` contains `unsafe` code (PAM and `SO_PEERCRED` calls, in `ffi.rs`); `xlin-core` and `xlin-cli` still forbid it.
 
-Still open: S5 (audit retention and sealing beyond the journal lines now written), S6 (SUR credential recovery), S7 (graphical prompts), S9 (first-boot creation of the real `sur` and `sus-NAME` credentials; today only the self-test creates throwaway test accounts), S10, S11.
+Still open: S5 (audit retention and sealing beyond the journal lines now written), S6 (SUR credential recovery), S7 (graphical prompts), S9 for the installer part (in the source-built base the first-boot setup creates `sur` and the first administrator on the console, see base/README.md, X4c; the installer is not built), S10, S11.
 
 ## 5. Trust boundaries
 
