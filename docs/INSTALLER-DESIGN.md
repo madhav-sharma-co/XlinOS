@@ -1,0 +1,34 @@
+<!-- SPDX-FileCopyrightText: 2026 Axion Co. -->
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+# XlinOS installer: design (draft, 2026-12-23)
+
+Status: design only, nothing built. Scope: the source-built base (X3/X4), not the Arch-based live ISO.
+
+## What it does
+`xlin-install` runs from a live environment, writes XlinOS to a chosen disk, and leaves the machine ready for the existing first-boot setup (X4c).
+
+1. **Choose a disk.** Lists disks, refuses the disk it booted from, shows model and size, and requires the user to type the device name to confirm erasing it. No automatic "use the whole disk" without that confirmation.
+2. **Partition.** GPT: EFI system partition (FAT32, 512 MiB) and an ext4 root filling the rest. Same layout the X3c image test already boots.
+3. **Fresh identifiers.** The test images use fixed partition and file-system UUIDs. The installer generates random ones per install and writes them into `/etc/fstab` and the GRUB configuration. Fixed UUIDs would make two installed disks collide.
+4. **Install the system.** Unpack the verified base root file system archive, kernel modules and the pinned Xlin kernel (SHA-256 checked against `kernel/xlin-pin.env`) onto the new partitions. Nothing is downloaded without a checksum.
+5. **Boot loader.** Standalone GRUB at the removable path `EFI/BOOT/BOOTX64.EFI` (works on any UEFI machine) and, when the firmware allows, a boot entry with `efibootmgr`. If the entry cannot be written, the removable path still boots.
+6. **Hostname and locale.** Asked once; sensible defaults.
+7. **Accounts.** Stays in first-boot setup (X4c): `sur`, then the first administrator. The installer never sees or stores a password.
+8. **Recovery key** (see decision below).
+
+## Rules
+- Destructive steps happen only after the typed confirmation, and the installer prints the exact plan first.
+- Failure at any step stops; a half-installed disk is reported as unusable, never "mostly done".
+- No network needed beyond getting the install archive; every input is checked by SHA-256.
+- Tested first in QEMU on an empty virtual disk (CI), same as X3c. Real hardware is the user's test.
+
+## Decision needed (S6): recovery of a lost SUR password
+Requirement from the user: a printed recovery key at install. Options:
+
+- **A. Recovery key as a second SUR credential (recommended).** The installer generates a random key (about 128 bits, shown as groups of letters and digits), shows it once, and stores only a slow salted hash on the disk. It can reset the SUR password from the recovery console at boot. The key is single-use: using it forces a new key. Cost: anyone with the printed key and physical console access gets SUR, so it must be kept like a safe key.
+- **B. Offline reset only.** No key; the owner boots another system and resets the password by hand. No stored secret, but no guarantee the owner can do it, and the disk is unencrypted anyway.
+
+Without disk encryption (the kernel has none today), someone with physical access can already read the disk, so option A adds little exposure beyond that, and it keeps the `sur` account recoverable. A must also log its use in the journal.
+
+## Not covered yet
+Disk encryption (needs kernel support), Secure Boot, dual boot with other systems, partition choices beyond the default layout, update mechanism.
