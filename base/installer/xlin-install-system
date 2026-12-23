@@ -1,0 +1,211 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Axion Co.
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""XlinOS installer, step 2: put the system on a disk made by xlin-install-disk.
+
+  xlin-install-system --target DISK --ids ids.json --rootfs base.tar.zst --kernel-pkg DIR [--hostname NAME]
+
+Mounts the two partitions, unpacks the base root file system, installs the pinned Xlin kernel
+(from a package directory already verified by scripts/verify-kernel-package.sh), writes
+/etc/fstab and the GRUB configuration with this disk's own identifiers, runs depmod and builds
+GRUB in the new system, and puts it at the removable-media path EFI/BOOT/BOOTX64.EFI.
+No account is created: the first-boot setup (X4c) does that on the first start.
+No firmware boot entry is written (the removable path boots on any UEFI machine).
+The disk is unmounted again at the end, also after an error.
+Test aid: XLINOS_INSTALL_NO_CHROOT=1 skips the steps that run inside the new system.
+"""
+import argparse, glob, json, os, re, shutil, stat, subprocess, sys, tempfile
+
+HOST_RE = re.compile(r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
+
+
+def fail(msg):
+    print("xlin-install-system: " + msg, file=sys.stderr)
+    sys.exit(2)
+
+
+def run(cmd, **kw):
+    return subprocess.run(cmd, check=True, text=True, capture_output=True, **kw)
+
+
+def write(path, text, mode=0o644):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as f:
+        f.write(text)
+    os.chmod(path, mode)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--target", required=True)
+    ap.add_argument("--ids", required=True)
+    ap.add_argument("--rootfs", required=True)
+    ap.add_argument("--kernel-pkg", required=True)
+    ap.add_argument("--hostname", default="xlinos")
+    a = ap.parse_args()
+    if os.geteuid() != 0:
+        fail("must run as root")
+    if not HOST_RE.match(a.hostname):
+        fail("invalid host name")
+    ids = json.load(open(a.ids))
+    t = os.path.realpath(a.target)
+    is_file = stat.S_ISREG(os.stat(t).st_mode)
+    if is_file and "root_offset" not in ids:
+        fail("ids file does not match a file target")
+    if not is_file and "root_device" not in ids:
+        fail("ids file does not match a block device target")
+    if not os.path.isfile(a.rootfs):
+        fail("root file system archive not found")
+    pin = {}
+    for line in open(os.path.join(a.kernel_pkg, "SOURCE-PIN.txt")):
+        if "=" in line:
+            k, v = line.strip().split("=", 1)
+            pin[k] = v
+    rel = pin.get("xlin_kernel_release")
+    if not rel or not re.match(r"^[0-9][0-9A-Za-z.+_-]*$", rel):
+        fail("kernel package has no valid xlin_kernel_release")
+    vmlinuz = os.path.join(a.kernel_pkg, f"vmlinuz-xlin-{rel}")
+    modtar = os.path.join(a.kernel_pkg, f"modules-{rel}.tar.zst")
+    for f in (vmlinuz, modtar):
+        if not os.path.isfile(f):
+            fail(f"missing {f}")
+
+    work = tempfile.mkdtemp(prefix="xlinos-install.")
+    root = os.path.join(work, "root")
+    os.mkdir(root)
+    mounted = []
+
+    def mnt(src, dst, *opts):
+        cmd = ["mount"] + list(opts) + [src, dst]
+        run(cmd)
+        mounted.append(dst)
+
+    try:
+        # --- mount
+        if is_file:
+            ro, eo = ids["root_offset"], ids["esp_offset"]
+            mnt(t, root, "-o", f"loop,offset={ro}")
+            os.makedirs(os.path.join(root, "boot/efi"), exist_ok=True)
+            mnt(t, os.path.join(root, "boot/efi"), "-o", f"loop,offset={eo},sizelimit={ro - eo}")
+        else:
+            mnt(ids["root_device"], root)
+            os.makedirs(os.path.join(root, "boot/efi"), exist_ok=True)
+            mnt(ids["esp_device"], os.path.join(root, "boot/efi"))
+        left = [x for x in os.listdir(root) if x not in ("lost+found", "boot")]
+        if left:
+            fail("the root partition is not empty; run xlin-install-disk first")
+
+        # --- base system
+        print("unpacking the base system")
+        z = subprocess.Popen(["zstd", "-dc", a.rootfs], stdout=subprocess.PIPE)
+        subprocess.run(["tar", "-x", "-p", "--numeric-owner", "-C", root], stdin=z.stdout, check=True)
+        z.stdout.close()
+        if z.wait() != 0:
+            fail("could not decompress the archive")
+        for need in ("usr/bin/bash", "usr/lib/systemd/systemd", "usr/lib/xlin/xlin-firstboot"):
+            if not os.path.exists(os.path.join(root, need)):
+                fail(f"the archive does not look like the XlinOS base (missing /{need})")
+
+        # --- kernel
+        print(f"installing kernel {rel}")
+        run(["tar", "--zstd", "-xf", modtar, "-C", work])
+        srcs = glob.glob(os.path.join(work, "**", "modules", rel), recursive=True)
+        if not srcs:
+            fail("no modules/<release> in the modules archive")
+        os.makedirs(os.path.join(root, "usr/lib/modules"), exist_ok=True)
+        dst = os.path.join(root, "usr/lib/modules", rel)
+        shutil.rmtree(dst, ignore_errors=True)
+        shutil.copytree(srcs[0], dst, symlinks=True)
+        os.makedirs(os.path.join(root, "boot"), exist_ok=True)
+        shutil.copy(vmlinuz, os.path.join(root, "boot", f"vmlinuz-xlin-{rel}"))
+        for n in ("config", "System.map"):
+            p = os.path.join(a.kernel_pkg, f"{n}-{rel}")
+            if os.path.isfile(p):
+                shutil.copy(p, os.path.join(root, "boot", f"{n}-{rel}"))
+
+        # --- configuration of this install
+        print("writing configuration")
+        write(os.path.join(root, "etc/fstab"),
+              "# <file system> <mount point> <type> <options> <dump> <fsck>\n"
+              f"PARTUUID={ids['root_partuuid']}  /          ext4  defaults             0  1\n"
+              f"PARTUUID={ids['esp_partuuid']}  /boot/efi  vfat  umask=0077,nofail   0  0\n")
+        write(os.path.join(root, "etc/hostname"), a.hostname + "\n")
+        write(os.path.join(root, "etc/hosts"),
+              f"127.0.0.1 localhost {a.hostname}\n::1       localhost ip6-localhost ip6-loopback\n")
+        write(os.path.join(root, "etc/shells"), "/bin/sh\n/bin/bash\n")
+        write(os.path.join(root, "usr/lib/os-release"),
+              'NAME="XlinOS"\nPRETTY_NAME="XlinOS (installed, Xlin %s)"\nID=xlinos\n'
+              'HOME_URL="https://github.com/madhav-sharma-co/XlinOS"\n' % rel)
+        for p, tgt in (("etc/os-release", "../usr/lib/os-release"),
+                       ("etc/resolv.conf", "../run/systemd/resolve/stub-resolv.conf")):
+            full = os.path.join(root, p)
+            if os.path.lexists(full):
+                os.remove(full)
+            os.symlink(tgt, full)
+        write(os.path.join(root, "etc/systemd/network/10-dhcp.network"),
+              "[Match]\nName=en* eth*\n\n[Network]\nDHCP=yes\n")
+        write(os.path.join(root, "etc/machine-id"), "")  # created at first boot
+
+        grub_cfg = (
+            "serial --unit=0 --speed=115200\nterminal_input console serial\nterminal_output console serial\n"
+            "set timeout=1\nset default=0\n"
+            f"search --no-floppy --fs-uuid --set=root {ids['root_fs_uuid']}\n"
+            f'menuentry "XlinOS (Xlin {rel})" {{\n'
+            f"  linux /boot/vmlinuz-xlin-{rel} root=PARTUUID={ids['root_partuuid']} rw rootfstype=ext4 "
+            "init=/usr/lib/systemd/systemd console=tty0 console=ttyS0,115200 panic=-1 module.sig_enforce=1\n}\n")
+        write(os.path.join(root, "tmp/grub.cfg"), grub_cfg)
+
+        # --- steps inside the new system
+        if os.environ.get("XLINOS_INSTALL_NO_CHROOT") == "1":
+            print("(test aid) skipping depmod, service enabling and GRUB")
+        else:
+            print("depmod, services and GRUB (inside the new system)")
+            for src, dst_, opt in (("/dev", "dev", ["--bind"]), ("/proc", "proc", ["-t", "proc"]),
+                                   ("/sys", "sys", ["-t", "sysfs"])):
+                d = os.path.join(root, dst_)
+                os.makedirs(d, exist_ok=True)
+                run(["mount"] + opt + [src if opt == ["--bind"] else dst_, d])
+                mounted.append(d)
+            script = (f"depmod -a {rel} && "
+                      "systemctl enable systemd-networkd.service systemd-resolved.service && "
+                      "grub-mkstandalone -O x86_64-efi -o /tmp/BOOTX64.EFI "
+                      '--modules="part_gpt fat ext2 search search_fs_uuid normal linux configfile test serial terminal echo" '
+                      '"boot/grub/grub.cfg=/tmp/grub.cfg"')
+            r = subprocess.run(["chroot", root, "/usr/bin/env", "-i", "HOME=/root", "TERM=dumb",
+                                "PATH=/usr/bin:/usr/sbin", "/bin/bash", "-euc", script],
+                               text=True, capture_output=True)
+            if r.returncode != 0:
+                fail("step inside the new system failed:\n" + r.stdout[-2000:] + r.stderr[-2000:])
+            while mounted and mounted[-1].startswith(root + "/") and mounted[-1].split("/")[-1] in ("dev", "proc", "sys"):
+                run(["umount", mounted.pop()])
+            efi = os.path.join(root, "tmp/BOOTX64.EFI")
+            with open(efi, "rb") as f:
+                if f.read(2) != b"MZ":
+                    fail("the GRUB program is not an EFI executable")
+            os.makedirs(os.path.join(root, "boot/efi/EFI/BOOT"), exist_ok=True)
+            shutil.copy(efi, os.path.join(root, "boot/efi/EFI/BOOT/BOOTX64.EFI"))
+            os.remove(efi)
+        os.remove(os.path.join(root, "tmp/grub.cfg"))
+
+        # --- checks
+        pw = open(os.path.join(root, "etc/passwd")).read()
+        if re.search(r"^(sur|sus-[^:]*):", pw, re.M):
+            fail("unexpected credential account in the installed system")
+        if os.path.exists(os.path.join(root, "var/lib/xlinos/firstboot-done")):
+            fail("first-boot marker present in the installed system")
+        subprocess.run(["sync"])
+        print("installed: " + json.dumps({"kernel": rel, "hostname": a.hostname}))
+    finally:
+        for m in reversed(mounted):
+            subprocess.run(["umount", m], check=False, capture_output=True)
+        subprocess.run(["umount", "-R", work], check=False, capture_output=True)
+        # never delete the work tree while anything is still mounted below it (a bind-mounted /dev!)
+        still = [l.split()[1] for l in open("/proc/mounts") if l.split()[1].startswith(work)]
+        if still:
+            print("warning: still mounted, leaving " + work + " in place: " + " ".join(still), file=sys.stderr)
+        else:
+            shutil.rmtree(work, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    main()

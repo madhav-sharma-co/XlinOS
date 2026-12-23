@@ -465,3 +465,88 @@ jobs:
           name: xlinos-x3c-boot
           path: result
           retention-days: 14
+
+  install:
+    name: Install onto an empty disk with xlin-install-disk and xlin-install-system, boot in QEMU
+    needs: [x4a, x4b]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Read the kernel pin
+        run: grep -E '^[A-Z_]+=' kernel/xlin-pin.env | sed 's/^[^:]*://' >>"$GITHUB_ENV"
+
+      - name: Download the pinned Xlin release package
+        run: scripts/fetch-kernel-package.sh kernel-download
+
+      - name: Restore the X4a result
+        uses: actions/cache/restore@v4
+        with:
+          path: out7/xlinos-x4a-rootfs.tar.zst
+          key: x4a-result-${{ hashFiles('base/upstream/**', 'base/x3a-sources.list', 'base/x3b1-sources.list', 'base/build-x3b1.sh', 'base/scripts/chroot-host.sh', 'base/scripts/chroot-common.sh', 'base/scripts/in-chroot-x3b1.sh', 'base/scripts/stages-ch7.sh', 'base/scripts/stages-ch8a.sh', 'base/scripts/stages-ch8b.sh', 'base/scripts/fetch-sources.sh', 'base/build-x3a.sh', 'base/scripts/common.sh', 'base/scripts/stages-ch5.sh', 'base/scripts/stages-ch6.sh', 'base/x3b2-sources.list', 'base/build-x3b2.sh', 'base/scripts/in-chroot-x3b2.sh', 'base/scripts/stages-ch8c.sh', 'base/scripts/stages-ch8d.sh', 'base/build-x4a.sh', 'base/scripts/in-chroot-x4a.sh', 'base/scripts/stages-x4a.sh', 'base/scripts/fetch-extra-sources.sh', 'base/x4a-extra-sources.txt') }}
+          fail-on-cache-miss: true
+
+      - name: Install host tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends zstd qemu-system-x86 ovmf e2fsprogs gdisk dosfstools mtools
+          ls -l /dev/kvm || true
+
+      - name: Verify the kernel package against the pin
+        run: scripts/verify-kernel-package.sh kernel-download kernel-verified
+
+      - name: Unpack the X4a result
+        run: |
+          sudo mkdir -p "$LFS"
+          zstd -dc out7/xlinos-x4a-rootfs.tar.zst | sudo tar -x -p --numeric-owner -C "$LFS"
+          sudo chown "$(id -u):$(id -g)" "$LFS"
+          df -h "$LFS"
+
+      - name: Add xlin and xlin-privd to the base (X4b)
+        run: |
+          mkdir -p x4b-bin
+      - uses: actions/download-artifact@v4
+        with:
+          name: xlinos-x4b-bin
+          path: x4b-bin
+      - name: Install them with the SUS and SUR files (X4b)
+        run: |
+          chmod +x x4b-bin/xlin x4b-bin/xlin-privd
+          BIN_DIR="$PWD/x4b-bin" bash base/build-x4b.sh
+      - name: Install the first-boot gate (X4c)
+        run: bash base/build-x4c.sh
+
+      - name: Pack the base for the installer
+        run: |
+          mkdir -p out8
+          OUT="$PWD/out8" bash base/build-x5-archive.sh
+
+      - name: Install onto an empty disk (disk step, system step)
+        run: |
+          truncate -s 6G out8/installed.img
+          sudo python3 base/installer/xlin-install-disk --target out8/installed.img --confirm-name out8/installed.img --ids-out out8/ids.json
+          sudo python3 base/installer/xlin-install-system --target out8/installed.img --ids out8/ids.json \
+            --rootfs out8/xlinos-base.tar.zst --kernel-pkg "$PWD/kernel-verified/pkg" --hostname xlinos
+          sudo chown "$(id -u):$(id -g)" out8/installed.img
+          # the installed disk must not use the fixed identifiers of the test images
+          ! grep -qi '5d1f2a3c-0b7e-4c59-9a11-6f3b8e2d4a01' out8/ids.json
+
+      - name: First boot, setup and login on the installed disk (2 boots, X4c driver)
+        shell: bash
+        run: python3 base/scripts/boot-x4c.py "$PWD/out8/installed.img" "$PWD/x5-result" | tee x5-summary.txt
+
+      - name: Collect results
+        if: always()
+        run: |
+          mkdir -p result
+          cp -f x5-result/firstboot-serial.log result/ 2>/dev/null || true
+          { echo '### XlinOS installed disk (installer steps 1 and 2)'; grep -E '^XLINOS-X4C:' x5-summary.txt 2>/dev/null; } >>"$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: xlinos-installed-boot
+          path: result
+          retention-days: 14
