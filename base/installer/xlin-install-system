@@ -42,6 +42,7 @@ def main():
     ap.add_argument("--rootfs", required=True)
     ap.add_argument("--kernel-pkg", required=True)
     ap.add_argument("--hostname", default="xlinos")
+    ap.add_argument("--key-out", help="write the recovery key to this file (mode 0600) instead of showing it (tests)")
     a = ap.parse_args()
     if os.geteuid() != 0:
         fail("must run as root")
@@ -74,6 +75,7 @@ def main():
     root = os.path.join(work, "root")
     os.mkdir(root)
     mounted = []
+    recovery_key = ""
 
     def mnt(src, dst, *opts):
         cmd = ["mount"] + list(opts) + [src, dst]
@@ -102,7 +104,8 @@ def main():
         z.stdout.close()
         if z.wait() != 0:
             fail("could not decompress the archive")
-        for need in ("usr/bin/bash", "usr/lib/systemd/systemd", "usr/lib/xlin/xlin-firstboot"):
+        for need in ("usr/bin/bash", "usr/lib/systemd/systemd", "usr/lib/xlin/xlin-firstboot", "usr/lib/xlin/xlin-recover",
+                     "usr/lib/systemd/system/xlinos-recovery.target"):
             if not os.path.exists(os.path.join(root, need)):
                 fail(f"the archive does not look like the XlinOS base (missing /{need})")
 
@@ -150,9 +153,17 @@ def main():
             "serial --unit=0 --speed=115200\nterminal_input console serial\nterminal_output console serial\n"
             "set timeout=1\nset default=0\n"
             f"search --no-floppy --fs-uuid --set=root {ids['root_fs_uuid']}\n"
+            f"search --no-floppy --fs-uuid --set=esp {ids['esp_uuid'].lower()}\n"
+            # The CI test picks the recovery entry with a file on the EFI partition. Anyone who can write that
+            # partition can already change the boot, so this opens nothing new; the recovery needs the key.
+            "if [ -f ($esp)/xlinos.recovery ]; then set default=1; fi\n"
             f'menuentry "XlinOS (Xlin {rel})" {{\n'
             f"  linux /boot/vmlinuz-xlin-{rel} root=PARTUUID={ids['root_partuuid']} rw rootfstype=ext4 "
-            "init=/usr/lib/systemd/systemd console=tty0 console=ttyS0,115200 panic=-1 module.sig_enforce=1\n}\n")
+            "init=/usr/lib/systemd/systemd console=tty0 console=ttyS0,115200 panic=-1 module.sig_enforce=1\n}\n"
+            f'menuentry "XlinOS recovery (needs the recovery key)" {{\n'
+            f"  linux /boot/vmlinuz-xlin-{rel} root=PARTUUID={ids['root_partuuid']} rw rootfstype=ext4 "
+            "init=/usr/lib/systemd/systemd systemd.unit=xlinos-recovery.target "
+            "console=tty0 console=ttyS0,115200 panic=-1 module.sig_enforce=1\n}\n")
         write(os.path.join(root, "tmp/grub.cfg"), grub_cfg)
 
         # --- steps inside the new system
@@ -176,6 +187,14 @@ def main():
                                text=True, capture_output=True)
             if r.returncode != 0:
                 fail("step inside the new system failed:\n" + r.stdout[-2000:] + r.stderr[-2000:])
+            # recovery key: made inside the new system by the same program that uses it; only its hash is stored
+            rk = subprocess.run(["chroot", root, "/usr/bin/env", "-i", "PATH=/usr/bin:/usr/sbin",
+                                 "/usr/lib/xlin/xlin-recover", "--init"], text=True, capture_output=True)
+            recovery_key = rk.stdout.strip()
+            if rk.returncode != 0 or not re.fullmatch(r"[0-9A-Z]{5}(-[0-9A-Z]{5}){4}-[0-9A-Z]", recovery_key):
+                fail("could not create the recovery key:\n" + rk.stderr[-1000:])
+            if not os.path.isfile(os.path.join(root, "etc/xlinos/recovery.hash")):
+                fail("the recovery key hash was not stored")
             while mounted and mounted[-1].startswith(root + "/") and mounted[-1].split("/")[-1] in ("dev", "proc", "sys"):
                 run(["umount", mounted.pop()])
             efi = os.path.join(root, "tmp/BOOTX64.EFI")
@@ -194,6 +213,16 @@ def main():
         if os.path.exists(os.path.join(root, "var/lib/xlinos/firstboot-done")):
             fail("first-boot marker present in the installed system")
         subprocess.run(["sync"])
+        if recovery_key:
+            if a.key_out:
+                fd = os.open(a.key_out, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+                with os.fdopen(fd, "w") as f:
+                    f.write(recovery_key + "\n")
+            else:
+                print("\n" + "=" * 60 + "\nRECOVERY KEY (shown once, write it down and keep it safe):\n\n    "
+                      + recovery_key + "\n\nIt resets the SUR (root) password from the boot entry 'XlinOS recovery'.\n"
+                      "Anyone with this key and the machine can do that. It is not stored anywhere in readable form.\n"
+                      + "=" * 60)
         print("installed: " + json.dumps({"kernel": rel, "hostname": a.hostname}))
     finally:
         for m in reversed(mounted):

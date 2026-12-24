@@ -518,24 +518,27 @@ jobs:
       - name: Install the first-boot gate (X4c)
         run: bash base/build-x4c.sh
 
+      - name: Add the recovery key support (X4d)
+        run: bash base/build-x4d.sh
+
       - name: Pack the base for the installer
         run: |
           mkdir -p out8
           OUT="$PWD/out8" bash base/build-x5-archive.sh
 
-      - name: Install onto an empty disk (disk step, system step)
+      - name: Install onto an empty disk (disk step, system step, recovery key)
         run: |
           truncate -s 6G out8/installed.img
           sudo python3 base/installer/xlin-install-disk --target out8/installed.img --confirm-name out8/installed.img --ids-out out8/ids.json
           sudo python3 base/installer/xlin-install-system --target out8/installed.img --ids out8/ids.json \
-            --rootfs out8/xlinos-base.tar.zst --kernel-pkg "$PWD/kernel-verified/pkg" --hostname xlinos
+            --rootfs out8/xlinos-base.tar.zst --kernel-pkg "$PWD/kernel-verified/pkg" --hostname xlinos --key-out out8/recovery.key
           sudo chown "$(id -u):$(id -g)" out8/installed.img
           # the installed disk must not use the fixed identifiers of the test images
           ! grep -qi '5d1f2a3c-0b7e-4c59-9a11-6f3b8e2d4a01' out8/ids.json
 
-      - name: First boot, setup and login on the installed disk (2 boots, X4c driver)
+      - name: First boot, setup and login on the installed disk (5 boots, with the recovery console)
         shell: bash
-        run: python3 base/scripts/boot-x4c.py "$PWD/out8/installed.img" "$PWD/x5-result" | tee x5-summary.txt
+        run: python3 base/scripts/boot-x4c.py "$PWD/out8/installed.img" "$PWD/x5-result" "$PWD/out8/recovery.key" | tee x5-summary.txt
 
       - name: Collect results
         if: always()
