@@ -14,5 +14,6 @@ sudo tar -c -p --numeric-owner -C "$LFS" \
   --exclude=./sources --exclude=./build --exclude=./xlinos-base --exclude='./tmp/*' --exclude='./var/tmp/*' \
   --exclude=./etc/xlinos/recovery.hash --exclude=./etc/fstab --exclude=./etc/machine-id --exclude='./boot/*' . | zstd -T0 -q -o "$OUT/xlinos-base.tar.zst"
 ls -l "$OUT/xlinos-base.tar.zst"
-sudo tar --zstd -tf "$OUT/xlinos-base.tar.zst" | grep -qx './usr/lib/xlin/xlin-firstboot' || { echo "archive is missing the first-boot setup" >&2; exit 1; }
+# grep must read the whole list: with -q it stops early, tar gets a write error and pipefail fails a good archive.
+sudo tar --zstd -tf "$OUT/xlinos-base.tar.zst" | grep -x './usr/lib/xlin/xlin-firstboot' >/dev/null || { echo "archive is missing the first-boot setup" >&2; exit 1; }
 echo "X5 ARCHIVE COMPLETE"
