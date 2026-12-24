@@ -62,13 +62,20 @@ for n in "${names[@]}"; do
   # when the MD5 does not match; the check itself is never weakened and the build still stops
   # if every try is wrong.
   ok=0
+  # ncurses: the primary mirror sometimes answers the CI runners with a small wrong page (a different
+  # MD5 every time, within a fraction of a second). Tries 3 and 4 use the GNU mirror of the same file;
+  # the MD5 and SHA-256 checks decide, so a wrong mirror cannot slip anything in.
   for try in 1 2 3 4; do
-    [ -s "$src/$n" ] || download "$n" "$url"
+    use=$url
+    if [ "$try" -ge 3 ]; then
+      case "$n" in ncurses-*.tar.gz) use="https://ftp.gnu.org/gnu/ncurses/$n" ;; esac
+    fi
+    [ -s "$src/$n" ] || download "$n" "$use"
     got_md5=$(md5sum "$src/$n" | awk '{print $1}')
     if [ "$got_md5" = "$want_md5" ]; then ok=1; break; fi
     echo "  MD5 mismatch for $n (try $try/4): got $got_md5 want $want_md5; downloading again" >&2
     rm -f "$src/$n"
-    sleep 5
+    sleep $((try * 15))
   done
   [ "$ok" = 1 ] || { echo "MD5 MISMATCH $n after 4 downloads (last: $got_md5, want $want_md5)" >&2; exit 1; }
   got_sha=$(sha256sum "$src/$n" | awk '{print $1}')
