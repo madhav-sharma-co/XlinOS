@@ -1,0 +1,166 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Axion Co.
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""XlinOS installer, step 1: choose a disk, partition it, make the file systems.
+
+  xlin-install-disk --list
+  xlin-install-disk --target /dev/nvme0n1 [--ids-out FILE]        asks you to type the disk name
+  xlin-install-disk --target disk.img --confirm-name disk.img     no question (tests)
+
+GPT with a 512 MiB EFI system partition (FAT32) and an ext4 root filling the rest. All partition
+and file-system identifiers are random per install. The target may be a block device or a
+regular file (file systems are made at the partition offsets, no loop device, for tests). Nothing is changed before the
+confirmation. Refuses: the disk the system booted from, a disk with a mounted partition.
+The result (identifiers and device names) is written as JSON to --ids-out.
+"""
+import argparse, json, os, re, stat, subprocess, sys, uuid
+
+ESP_MIB = 512
+
+
+def run(cmd, **kw):
+    return subprocess.run(cmd, check=True, text=True, capture_output=True, **kw)
+
+
+def lsblk():
+    out = run(["lsblk", "-J", "-b", "-o", "NAME,PATH,TYPE,SIZE,MODEL,RM,MOUNTPOINTS,PKNAME"]).stdout
+    return json.loads(out)["blockdevices"]
+
+
+def mounted(dev):
+    """True when the disk or any partition below it is mounted or used as swap."""
+    def walk(d):
+        if any(m for m in (d.get("mountpoints") or []) if m):
+            return True
+        return any(walk(c) for c in d.get("children") or [])
+    return any(walk(d) for d in lsblk() if d["path"] == dev)
+
+
+def boot_disk():
+    """Whole disk that holds / or /run/archiso/bootmnt or the live medium, if it can be found."""
+    found = set()
+    for mp in ("/", "/run/archiso/bootmnt", "/run/live/medium", "/boot", "/boot/efi"):
+        try:
+            src = run(["findmnt", "-n", "-o", "SOURCE", "--target", mp]).stdout.strip()
+        except subprocess.CalledProcessError:
+            continue
+        if not src.startswith("/dev/"):
+            continue
+        try:
+            parent = run(["lsblk", "-n", "-o", "PKNAME", src]).stdout.split()
+        except subprocess.CalledProcessError:
+            continue
+        found.add("/dev/" + parent[0] if parent else src)
+    return found
+
+
+def list_disks():
+    boot = boot_disk()
+    rows = []
+    for d in lsblk():
+        if d["type"] != "disk" or re.match(r"(zram|ram|loop)\d", d["name"]):
+            continue
+        why = "booted from" if d["path"] in boot else ("mounted" if mounted(d["path"]) else "")
+        rows.append((d["path"], d["size"], (d.get("model") or "").strip(), why))
+    return rows
+
+
+def fail(msg):
+    print("xlin-install-disk: " + msg, file=sys.stderr)
+    sys.exit(2)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--list", action="store_true")
+    ap.add_argument("--target")
+    ap.add_argument("--confirm-name", help="the target name again (instead of typing it)")
+    ap.add_argument("--ids-out")
+    ap.add_argument("--plan", action="store_true", help="print the plan and stop")
+    a = ap.parse_args()
+
+    if a.list:
+        for path, size, model, why in list_disks():
+            print(f"{path}  {size / 1e9:.1f} GB  {model or '-'}  {('REFUSED: ' + why) if why else 'ok'}")
+        return
+    if not a.target:
+        fail("give --list or --target")
+    if os.geteuid() != 0:
+        fail("must run as root")
+    t = os.path.realpath(a.target)
+    if not os.path.exists(t):
+        fail(f"{a.target} does not exist")
+    mode = os.stat(t).st_mode
+    is_file = stat.S_ISREG(mode)
+    if not (is_file or stat.S_ISBLK(mode)):
+        fail(f"{a.target} is neither a block device nor a regular file")
+    size = os.path.getsize(t) if is_file else int(run(["blockdev", "--getsize64", t]).stdout)
+    if size < 2 * 1024**3:
+        fail("target is smaller than 2 GiB")
+    if not is_file:
+        if t in boot_disk():
+            fail(f"{t} is the disk this system booted from")
+        if mounted(t):
+            fail(f"{t} has a mounted partition")
+
+    print(f"Plan for {t} ({size / 1e9:.1f} GB):")
+    print("  1. ERASE the whole disk and create a GPT partition table")
+    print(f"  2. partition 1: EFI system partition, {ESP_MIB} MiB, FAT32")
+    print("  3. partition 2: root, ext4, the rest of the disk")
+    print("  4. random identifiers for all partitions and file systems")
+    if a.plan:
+        return
+    typed = a.confirm_name
+    if typed is None:
+        print(f"\nEverything on {t} will be lost. Type the device name ({t}) to continue:")
+        typed = input("> ").strip()
+    if typed not in (a.target, t):
+        fail("name does not match, nothing was changed")
+
+    ids = {
+        "esp_partuuid": str(uuid.uuid4()), "root_partuuid": str(uuid.uuid4()),
+        "root_fs_uuid": str(uuid.uuid4()), "esp_volid": "%08X" % (uuid.uuid4().int & 0xFFFFFFFF),
+    }
+    ids["esp_uuid"] = ids["esp_volid"][:4] + "-" + ids["esp_volid"][4:]
+    dev = t
+    try:
+        run(["sgdisk", "--zap-all", dev])
+        run(["sgdisk", "-n", f"1:0:+{ESP_MIB}M", "-t", "1:ef00", "-c", "1:XLINOS-ESP", "-u", "1:" + ids["esp_partuuid"],
+             "-n", "2:0:0", "-t", "2:8300", "-c", "2:XLINOS-ROOT", "-u", "2:" + ids["root_partuuid"], dev])
+        if is_file:
+            # No loop device needed: make the file systems at the partition offsets inside the file.
+            def part(n):
+                info = run(["sgdisk", "-i", str(n), dev]).stdout
+                first = int(re.search(r"First sector: (\d+)", info).group(1))
+                last = int(re.search(r"Last sector: (\d+)", info).group(1))
+                return first * 512, (last - first + 1) * 512
+            (o1, l1), (o2, l2) = part(1), part(2)
+            run(["mkfs.fat", "-F", "32", "-n", "XLINOS-ESP", "-i", ids["esp_volid"], "--offset", str(o1 // 512), t,
+                 str(l1 // 1024)])
+            run(["mkfs.ext4", "-q", "-F", "-L", "xlinos-root", "-U", ids["root_fs_uuid"],
+                 "-E", f"offset={o2}", t, f"{l2 // 1024}k"])
+            ids["esp_offset"], ids["root_offset"] = o1, o2
+        else:
+            for tool in (["partprobe", dev], ["udevadm", "settle"]):  # best effort, may not exist
+                try:
+                    subprocess.run(tool, check=False, capture_output=True)
+                except FileNotFoundError:
+                    pass
+            sep = "p" if re.search(r"\d$", dev) else ""
+            p1, p2 = f"{dev}{sep}1", f"{dev}{sep}2"
+            for p in (p1, p2):
+                if not os.path.exists(p):
+                    fail(f"partition node {p} did not appear")
+            run(["mkfs.fat", "-F", "32", "-n", "XLINOS-ESP", "-i", ids["esp_volid"], p1])
+            run(["mkfs.ext4", "-q", "-F", "-L", "xlinos-root", "-U", ids["root_fs_uuid"], p2])
+            ids["esp_device"], ids["root_device"] = p1, p2
+    except subprocess.CalledProcessError as e:
+        fail(f"{e.cmd[0]} failed: {(e.stderr or '').strip()}; the disk is in an unknown state, do not use it")
+    if a.ids_out:
+        with open(a.ids_out, "w") as f:
+            json.dump(ids, f, indent=2)
+    print("done: " + json.dumps(ids))
+
+
+if __name__ == "__main__":
+    main()
