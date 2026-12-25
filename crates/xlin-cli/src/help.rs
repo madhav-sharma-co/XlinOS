@@ -13,7 +13,7 @@ pub struct CommandDoc {
     pub summary: &'static str,
 }
 
-pub const COMMANDS: [CommandDoc; 19] = [
+pub const COMMANDS: [CommandDoc; 20] = [
     CommandDoc {
         name: "system info",
         usage: "xlin system info",
@@ -93,6 +93,11 @@ pub const COMMANDS: [CommandDoc; 19] = [
         name: "system reboot",
         usage: "xlin system reboot",
         summary: "restart the computer (needs SUR)",
+    },
+    CommandDoc {
+        name: "system shutdown",
+        usage: "xlin system shutdown",
+        summary: "turn the computer off (needs SUR)",
     },
     CommandDoc {
         name: "doctor",

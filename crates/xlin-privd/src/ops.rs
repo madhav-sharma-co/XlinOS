@@ -81,6 +81,10 @@ pub fn plan(op: &Op) -> Plan {
             tool: "systemctl",
             args: owned(&["reboot"]),
         },
+        Op::SystemShutdown => Plan {
+            tool: "systemctl",
+            args: owned(&["poweroff"]),
+        },
     }
 }
 
@@ -245,6 +249,7 @@ mod tests {
             ["set-hostname", "--", "xlin"]
         );
         assert_eq!(plan(&Op::SystemReboot).args, ["reboot"]);
+        assert_eq!(plan(&Op::SystemShutdown).args, ["poweroff"]);
         assert_eq!(plan(&Op::LogShow(None)).args, ["--no-pager", "-n", "200"]);
         assert_eq!(
             plan(&Op::LogShow(Some("sshd".into()))).args,

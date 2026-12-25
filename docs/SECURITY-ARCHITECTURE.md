@@ -76,7 +76,7 @@ Decided while implementing (documented here so they can be reviewed):
 
 - Only members of the system group `xlin-admin` may log in to SUS or SUR.
 - The SUS credential is the password of a locked-down credential account `sus-NAME` (one per administrator); the SUR credential is the password of the account `sur`. These accounts are never used for login shells.
-- `user delete` and `system reboot` need SUR.
+- `user delete`, `system reboot` and `system shutdown` need SUR.
 - **Protected accounts (maintainer decision, 2026-12-17):** the `sur` account can never be created, locked, changed or deleted through any `xlin` operation; `sus-NAME` credential accounts cannot be touched directly and are removed together with their administrator; the last administrator (regular member of `xlin-admin`) cannot be deleted, so a machine never returns to "only `sur`". The helper enforces this itself (`xlin-privd`, `ops.rs`, unit-tested) and the base boot test checks it.
 - `xlin` itself is never setuid. A socket-activated root helper, `xlin-privd` (`/run/xlin/privd.sock`, one process per connection, systemd `Accept=yes`), identifies the caller with `SO_PEERCRED`, checks PAM, and on success writes a root-owned session file `/run/xlin/sessions/UID.LEVEL` holding an expiry time. Operations run only when a live session exists for the caller (a SUR session also satisfies SUS operations; SUS cannot do SUR operations).
 - The prompt (`xlin prompt`) trusts only root-owned, non-group/world-writable regular session files, and reads the real UID from `/proc/self/status`. Environment variables and files owned by the user cannot change it.

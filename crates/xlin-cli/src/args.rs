@@ -274,6 +274,10 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<(Options, Command
             no_extra("system reboot")?;
             Command::Privileged(Op::SystemReboot)
         }
+        ("system", Some("shutdown")) => {
+            no_extra("system shutdown")?;
+            Command::Privileged(Op::SystemShutdown)
+        }
         ("doctor", None) => Command::Doctor,
         ("doctor", Some(_)) => return Err(message("'xlin doctor' takes no arguments")),
         ("system", Some("info")) => {

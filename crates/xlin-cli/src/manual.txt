@@ -384,6 +384,11 @@ xlin system reboot
 
     $ xlin system reboot
 
+xlin system shutdown
+    Turns the computer off. Needs a SUR session.
+
+    $ xlin system shutdown
+
 Exit codes
     Programs and scripts can check how a command ended:
 
