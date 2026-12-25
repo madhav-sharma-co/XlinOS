@@ -195,15 +195,17 @@ def wait_exit(proc, timeout):
 
 
 def sur_reboot(con, proc, name, what):
-    """SUR login and a reboot (QEMU runs with -no-reboot, so the machine's reboot ends the QEMU process)."""
+    """SUR login, then end the machine: boot 1 reboots, boot 2 shuts down (QEMU runs with -no-reboot, so either one
+    ends the QEMU process)."""
     con.send("xlin sur login\n")
     ok = con.expect(r"SUR password: ", 30)
     con.send(SECRETS["sur_pw"] + "\n")
     check(what + ": SUR login", ok and con.expect(r"\S", 5))
     out = shell(con, "xlin prompt")
     check(what + ": prompt symbol is ! during SUR", out is not None and "!" in out.replace("xlin prompt", ""), repr(out))
-    con.send("xlin system reboot\n")
-    check(what + ": SUR reboot ends the machine", wait_exit(proc, 240))
+    action = "shutdown" if what == "boot 2" else "reboot"
+    con.send("xlin system %s\n" % action)
+    check(what + ": SUR %s ends the machine" % action, wait_exit(proc, 240))
 
 
 def main():

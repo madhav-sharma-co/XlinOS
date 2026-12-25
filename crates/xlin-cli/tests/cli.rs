@@ -611,6 +611,7 @@ fn login_and_privileged_commands_need_the_real_system() {
         vec!["log", "show"],
         vec!["user", "create", "guest"],
         vec!["system", "reboot"],
+        vec!["system", "shutdown"],
     ] {
         let mut all = vec!["--root", FIXTURE];
         all.extend(&args);
@@ -655,6 +656,7 @@ fn bad_privileged_commands_are_usage_errors() {
         vec!["log", "show", "a", "b"],
         vec!["log", "tail"],
         vec!["system", "reboot", "now"],
+        vec!["system", "shutdown", "now"],
         vec!["prompt", "extra"],
         vec!["service", "list", "--password-stdin"],
     ] {

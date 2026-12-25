@@ -140,13 +140,14 @@ pub enum Op {
     HostnameSet(String),
     UserDelete(String),
     SystemReboot,
+    SystemShutdown,
 }
 
 impl Op {
     /// The lowest level that may do this (decision S8: SUS has a short list, everything else is SUR).
     pub fn required_level(&self) -> Level {
         match self {
-            Op::UserDelete(_) | Op::SystemReboot => Level::Sur,
+            Op::UserDelete(_) | Op::SystemReboot | Op::SystemShutdown => Level::Sur,
             _ => Level::Sus,
         }
     }
@@ -162,6 +163,7 @@ impl Op {
             Op::HostnameSet(_) => "hostname-set",
             Op::UserDelete(_) => "user-delete",
             Op::SystemReboot => "system-reboot",
+            Op::SystemShutdown => "system-shutdown",
         }
     }
 
@@ -175,7 +177,7 @@ impl Op {
             | Op::HostnameSet(a)
             | Op::UserDelete(a) => Some(a),
             Op::LogShow(a) => a.as_deref(),
-            Op::SystemReboot => None,
+            Op::SystemReboot | Op::SystemShutdown => None,
         }
     }
 
@@ -228,6 +230,12 @@ impl Op {
                     return Err("system-reboot takes no argument".to_string());
                 }
                 Ok(Op::SystemReboot)
+            }
+            "system-shutdown" => {
+                if argument.is_some() {
+                    return Err("system-shutdown takes no argument".to_string());
+                }
+                Ok(Op::SystemShutdown)
             }
             other => Err(format!("unknown operation '{other}'")),
         }
@@ -426,6 +434,7 @@ mod tests {
             Op::HostnameSet("xlin".into()),
             Op::UserDelete("alice".into()),
             Op::SystemReboot,
+            Op::SystemShutdown,
         ];
         for op in ops {
             let request = Request::Op(op);
@@ -455,6 +464,7 @@ mod tests {
             ("XLIN-PRIV 1", "OP user-create root"),
             ("XLIN-PRIV 1", "OP user-create sus-bob"),
             ("XLIN-PRIV 1", "OP system-reboot now"),
+            ("XLIN-PRIV 1", "OP system-shutdown now"),
             ("XLIN-PRIV 1", "OP rm-rf /"),
             ("XLIN-PRIV 1", "LOGIN root"),
             ("XLIN-PRIV 1", "LOGIN  sus"),
@@ -475,6 +485,7 @@ mod tests {
         assert_eq!(Op::HostnameSet("x".into()).required_level(), Level::Sus);
         assert_eq!(Op::UserDelete("x".into()).required_level(), Level::Sur);
         assert_eq!(Op::SystemReboot.required_level(), Level::Sur);
+        assert_eq!(Op::SystemShutdown.required_level(), Level::Sur);
     }
 
     #[test]
