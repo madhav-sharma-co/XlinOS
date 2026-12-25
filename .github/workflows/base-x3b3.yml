@@ -532,7 +532,8 @@ jobs:
           sudo python3 base/installer/xlin-install-disk --target out8/installed.img --confirm-name out8/installed.img --ids-out out8/ids.json
           sudo python3 base/installer/xlin-install-system --target out8/installed.img --ids out8/ids.json \
             --rootfs out8/xlinos-base.tar.zst --kernel-pkg "$PWD/kernel-verified/pkg" --hostname xlinos --key-out out8/recovery.key
-          sudo chown "$(id -u):$(id -g)" out8/installed.img
+          # the installer writes the key file for root only; the boot test (normal user) has to read it
+          sudo chown "$(id -u):$(id -g)" out8/installed.img out8/recovery.key
           # the installed disk must not use the fixed identifiers of the test images
           ! grep -qi '5d1f2a3c-0b7e-4c59-9a11-6f3b8e2d4a01' out8/ids.json
 

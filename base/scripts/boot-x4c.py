@@ -162,6 +162,19 @@ def shell(con, command, timeout=60):
     return text.split(token + "_2")[0] if ok else None
 
 
+def settle(con, quiet=5, limit=120):
+    """Wait until the console has been silent for QUIET seconds. A starting login program drops input that was
+    typed before it was ready, so right after a boot the name must not be typed at the first sight of the prompt."""
+    end = time.time() + limit
+    size, since = len(con.buf), time.time()
+    while time.time() < end:
+        time.sleep(0.5)
+        if len(con.buf) != size:
+            size, since = len(con.buf), time.time()
+        elif time.time() - since >= quiet:
+            return
+
+
 def login(con, user, password, expect_ok=True):
     if not con.expect(r"login: ", 180):
         return False
@@ -247,6 +260,7 @@ def main():
     con.expect(r"password: ", 30); con.send(sus_pw + "\n"); con.expect(r"password again: ", 30); con.send(sus_pw + "\n")
     check("the setup completes", con.expect(r"Setup complete", 120))
     check("boot 1: the login prompt appears after the setup", con.expect(r"xlinos login: ", 180))
+    settle(con)
     con.send("root\n")
     check("root cannot log in", con.expect(r"Password: ", 30) and (con.send(sus_pw + "\n") or True) and con.expect(r"Login incorrect", 90))
     con.expect(r"login: ", 60); con.send(name + "\n"); con.expect(r"Password: ", 30); con.send(SECRETS["wrong_pw"] + "\n")
@@ -275,6 +289,7 @@ def main():
     con = Console()
     check("boot 2: the login prompt appears", con.expect(r"xlinos login: ", 900))
     check("boot 2: the first-boot setup does not run again", not con.seen(r"FIRST-BOOT SETUP"))
+    settle(con)
     con.send(name + "\n")
     ok = con.expect(r"Password: ", 30)
     con.send(login_pw + "\n")
@@ -351,6 +366,7 @@ def recovery_tests(name, login_pw, old_sur_pw):
     proc = launch()
     con = Console()
     check("boot 4: the login prompt appears", con.expect(r"xlinos login: ", 900))
+    settle(con)
     con.send(name + "\n"); ok = con.expect(r"Password: ", 30); con.send(login_pw + "\n")
     check("boot 4: the administrator can log in", ok and wait_shell(con))
     con.send("xlin sur login\n"); con.expect(r"SUR password: ", 30); con.send(old_sur_pw + "\n")
