@@ -13,6 +13,7 @@ With a recovery key file (installed disks, S6) three more boots test the recover
 accepts the right one, sets a new SUR password and shows a new key; boot 4 logs in with the new SUR password (the old
 one fails); boot 5 refuses the old key.
 """
+import codecs
 import os
 import re
 import secrets
@@ -75,6 +76,8 @@ class Console:
 
     def __init__(self):
         self.buf = ""
+        # serial output arrives in arbitrary pieces: a multi-byte symbol (❯ ◆) must not be decoded half by half
+        self.decoder = codecs.getincrementaldecoder("utf-8")("replace")
         self.pos = 0
         self.sock = None
         self.lock = threading.Lock()
@@ -101,7 +104,7 @@ class Console:
             if not data:
                 return
             with self.lock:
-                self.buf += data.decode("utf-8", "replace")
+                self.buf += self.decoder.decode(data)
 
     def send(self, text):
         self.sock.sendall(text.encode())
@@ -375,9 +378,12 @@ def recovery_tests(name, login_pw, old_sur_pw):
     con.send("xlin sur login\n"); con.expect(r"SUR password: ", 30); con.send(new_sur + "\n")
     out = shell(con, "xlin prompt")
     check("the NEW SUR password works (prompt !)", out is not None and "!" in out.replace("xlin prompt", ""), repr(out))
-    out = shell(con, "grep -c 'new key stored' /var/lib/xlinos/recovery.log; grep -ciE 'password|key [0-9A-Z]{5}-' /var/lib/xlinos/recovery.log")
-    lines = [l.strip() for l in (out or "").splitlines() if l.strip().isdigit()]
-    check("the recovery log has the entry and holds no key or password", lines[:2] == ["1", "0"], repr(out))
+    out = shell(con, "cat /var/lib/xlinos/recovery.log")
+    leaked = sorted(n for n, v in SECRETS.items() if out and v in out)
+    keyish = re.search(r"[0-9A-Z]{5}(-[0-9A-Z]{5}){2}", out or "")
+    check("the recovery log records the reset and holds no password or key",
+          out is not None and "new key stored" in out and not leaked and not keyish,
+          "leaked: %s, key-like text: %s, log read: %s" % (leaked, bool(keyish), out is not None))
     con.send("xlin system reboot\n")
     check("boot 4: SUR reboot ends the machine", wait_exit(proc, 240))
     con.close()
