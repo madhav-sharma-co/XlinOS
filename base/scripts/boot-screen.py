@@ -1,0 +1,264 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Axion Co.
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""The installed disk as a normal computer sees it: screen and keyboard are the main console (QEMU + OVMF).
+
+The first-boot setup is typed on the virtual PS/2 keyboard (QEMU monitor `sendkey`; a laptop keyboard uses the same
+driver) and shown on the virtual screen (checked only for being drawn and changing, not read). The serial port then
+proves the result: its login prompt appears only after the setup, and the typed passwords work there.
+Passwords are random and never written to a log.
+
+Usage: boot-screen.py DISK_IMAGE RESULT_DIR
+"""
+import codecs
+import os
+import re
+import secrets
+import shutil
+import socket
+import string
+import subprocess
+import sys
+import threading
+import time
+
+disk, outdir = sys.argv[1], sys.argv[2]
+work = os.path.join(outdir, "screen-work")
+os.makedirs(work, exist_ok=True)
+run_img = os.path.join(work, "disk.img")
+serial_path = os.path.join(work, "serial.sock")
+monitor_path = os.path.join(work, "monitor.sock")
+shot = os.path.join(work, "screen.ppm")
+
+code = next((p for p in ("/usr/share/OVMF/OVMF_CODE_4M.fd", "/usr/share/OVMF/OVMF_CODE.fd") if os.path.exists(p)), None)
+vars_src = next((p for p in ("/usr/share/OVMF/OVMF_VARS_4M.fd", "/usr/share/OVMF/OVMF_VARS.fd") if os.path.exists(p)), None)
+if not code or not vars_src:
+    sys.exit("OVMF not installed")
+subprocess.run(["cp", "--sparse=always", disk, run_img], check=True)
+vars_img = os.path.join(work, "vars.fd")
+shutil.copy(vars_src, vars_img)
+accel = "kvm" if os.access("/dev/kvm", os.W_OK) else "tcg"
+
+fails = 0
+secrets_used = {}
+buf = ""
+
+
+def redact(text):
+    for name, value in secrets_used.items():
+        text = text.replace(value, "<%s>" % name)
+    return text
+
+
+def say(line):
+    print("XLINOS-SCREEN: " + redact(line), flush=True)
+
+
+def check(what, ok, detail=""):
+    global fails
+    if ok:
+        say("PASS " + what)
+    else:
+        fails += 1
+        say("FAIL " + what + (" :: " + detail if detail else ""))
+    return ok
+
+
+def connect(path, limit=60):
+    end = time.time() + limit
+    while True:
+        s = socket.socket(socket.AF_UNIX)
+        try:
+            s.connect(path)
+            return s
+        except OSError:
+            s.close()
+            if time.time() > end:
+                raise
+            time.sleep(0.5)
+
+
+def read_serial(sock):
+    global buf
+    decoder = codecs.getincrementaldecoder("utf-8")("replace")
+    while True:
+        try:
+            data = sock.recv(4096)
+        except OSError:
+            return
+        if not data:
+            return
+        buf += decoder.decode(data)
+
+
+def drain(sock):
+    while True:
+        try:
+            if not sock.recv(4096):
+                return
+        except OSError:
+            return
+
+
+pos = 0
+
+
+def expect(pattern, timeout):
+    global pos
+    end = time.time() + timeout
+    while time.time() < end:
+        m = re.compile(pattern).search(buf, pos)
+        if m:
+            pos = m.end()
+            return True
+        time.sleep(0.2)
+    return False
+
+
+def screen(monitor):
+    """The pixels of the virtual screen now (PPM without its header), or b'' if it cannot be read."""
+    if os.path.exists(shot):
+        os.unlink(shot)
+    monitor.sendall(("screendump %s\n" % shot).encode())
+    for _ in range(50):
+        time.sleep(0.1)
+        try:
+            data = open(shot, "rb").read()
+        except OSError:
+            continue
+        head = re.match(rb"P6\s+(\d+)\s+(\d+)\s+255\s", data)
+        if head and len(data) - head.end() == int(head.group(1)) * int(head.group(2)) * 3:
+            return data[head.end():]
+    return b""
+
+
+def differs(a, b):
+    """True when the screen changed by more than a blinking text cursor."""
+    if len(a) != len(b):
+        return True
+    n = 0
+    for i in range(0, len(a), 4096):
+        if a[i:i + 4096] != b[i:i + 4096]:
+            n += sum(x != y for x, y in zip(a[i:i + 4096], b[i:i + 4096]))
+            if n > 600:
+                return True
+    return False
+
+
+def settle_screen(monitor, quiet, limit):
+    end = time.time() + limit
+    last, since = screen(monitor), time.time()
+    while time.time() < end:
+        time.sleep(1)
+        now = screen(monitor)
+        if differs(last, now):
+            last, since = now, time.time()
+        elif time.time() - since >= quiet:
+            break
+    return last
+
+
+def type_line(monitor, text):
+    for ch in text:
+        monitor.sendall(("sendkey %s\n" % ch).encode())
+        time.sleep(0.15)
+    monitor.sendall(b"sendkey ret\n")
+
+
+def shell(sock, command, token, timeout=90):
+    global pos
+    start = pos
+    sock.sendall(("%s; echo %s_$((1+1))\n" % (command, token)).encode())
+    ok = expect(token + "_2", timeout)
+    return buf[start:pos] if ok else None
+
+
+def main():
+    alphabet = string.ascii_lowercase + string.digits
+    name = "screenadmin"
+    for key in ("sur_pw", "login_pw", "sus_pw"):
+        secrets_used[key] = "".join(secrets.choice(alphabet) for _ in range(14))
+    sur_pw, login_pw, sus_pw = (secrets_used[k] for k in ("sur_pw", "login_pw", "sus_pw"))
+
+    proc = subprocess.Popen([
+        "qemu-system-x86_64", "-machine", "q35,accel=" + accel, "-cpu", "max", "-smp", "2", "-m", "4096",
+        "-no-reboot", "-display", "none",
+        "-monitor", "unix:%s,server=on,wait=off" % monitor_path,
+        "-drive", "if=pflash,format=raw,readonly=on,file=" + code,
+        "-drive", "if=pflash,format=raw,file=" + vars_img,
+        "-drive", "if=none,id=d0,file=%s,format=raw" % run_img, "-device", "virtio-blk-pci,drive=d0",
+        "-netdev", "user,id=n0", "-device", "virtio-net-pci,netdev=n0", "-device", "virtio-rng-pci",
+        "-serial", "unix:%s,server=on,wait=off" % serial_path,
+    ])
+    try:
+        ser = connect(serial_path)
+        mon = connect(monitor_path)
+        threading.Thread(target=read_serial, args=(ser,), daemon=True).start()
+        threading.Thread(target=drain, args=(mon,), daemon=True).start()
+
+        check("the kernel starts (serial messages)", expect(r"Run /usr/lib/systemd/systemd as init", 600))
+        time.sleep(40)  # userspace start before the setup can be on screen
+        picture = settle_screen(mon, quiet=10, limit=600)
+        check("something is drawn on the screen", bool(picture) and len(set(picture[::97])) > 1)
+        check("no login prompt on the serial port before the setup is done", not re.search(r"login: ", buf))
+        # an empty entry only makes the setup ask for the SUR password again: it shows the keyboard is read
+        before = screen(mon)
+        type_line(mon, "")
+        time.sleep(3)
+        check("a key press on the keyboard changes the screen", differs(before, screen(mon)))
+        settle_screen(mon, quiet=3, limit=60)
+        for answer in (sur_pw, sur_pw, name, login_pw, login_pw, sus_pw, sus_pw):
+            type_line(mon, answer)
+            settle_screen(mon, quiet=3, limit=90)
+
+        check("the setup typed on the keyboard finishes and the serial login appears", expect(r"xlinos login: ", 420))
+        check("the setup was not on the serial port", "FIRST-BOOT SETUP" not in buf)
+        time.sleep(8)
+        ser.sendall((name + "\n").encode())
+        ok = expect(r"Password: ", 60)
+        ser.sendall((login_pw + "\n").encode())
+        ready = False
+        for _ in range(15):
+            ser.sendall(b"echo READY_$((20+22))\n")
+            if expect(r"READY_42", 6):
+                ready = True
+                break
+        check("the login password typed on the keyboard works", ok and ready)
+        out = shell(ser, "cat /sys/class/tty/console/active; id -nG", "A1") or ""
+        check("the screen (tty0) is the main console", re.search(r"ttyS0 tty0\s", out) is not None, repr(out[-200:]))
+        check("the administrator is in xlin-admin", "xlin-admin" in out, repr(out[-200:]))
+        ser.sendall(b"xlin sur login\n")
+        ok = expect(r"SUR password: ", 60)
+        ser.sendall((sur_pw + "\n").encode())
+        out = shell(ser, "xlin prompt", "A2") or ""
+        check("the SUR password typed on the keyboard works", ok and "!" in out.replace("xlin prompt", ""), repr(out[-200:]))
+        ser.sendall(b"xlin system shutdown\n")
+        try:
+            proc.wait(timeout=300)
+            check("the machine shuts down", True)
+        except subprocess.TimeoutExpired:
+            check("the machine shuts down", False)
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+
+
+try:
+    main()
+except Exception as err:  # keep the report honest
+    fails += 1
+    say("FAIL test driver error: %s: %s" % (type(err).__name__, err))
+finally:
+    log = redact(buf)
+    with open(os.path.join(outdir, "screen-serial.log"), "w", encoding="utf-8") as f:
+        f.write(log)
+    try:
+        os.unlink(run_img)
+    except OSError:
+        pass
+    if fails:
+        print("---- last 60 lines of the redacted serial transcript ----")
+        print("\n".join(log.splitlines()[-60:]))
+    say("DONE failures=%d" % fails)
+    sys.exit(1 if fails else 0)

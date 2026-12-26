@@ -43,6 +43,8 @@ def main():
     ap.add_argument("--kernel-pkg", required=True)
     ap.add_argument("--hostname", default="xlinos")
     ap.add_argument("--key-out", help="write the recovery key to this file (mode 0600) instead of showing it (tests)")
+    ap.add_argument("--serial-console", action="store_true",
+                    help="make the first serial port the main console (headless machines, VM tests)")
     a = ap.parse_args()
     if os.geteuid() != 0:
         fail("must run as root")
@@ -149,21 +151,27 @@ def main():
               "[Match]\nName=en* eth*\n\n[Network]\nDHCP=yes\n")
         write(os.path.join(root, "etc/machine-id"), "")  # created at first boot
 
+        # The LAST console= is /dev/console: the first-boot setup and the recovery ask their questions there. That must
+        # be the screen on a normal computer (most have no serial port); both consoles still get the kernel messages
+        # and a login prompt.
+        consoles = "console=ttyS0,115200 console=tty0"
+        if a.serial_console:
+            consoles = "console=tty0 console=ttyS0,115200"
         grub_cfg = (
             "serial --unit=0 --speed=115200\nterminal_input console serial\nterminal_output console serial\n"
-            "set timeout=1\nset default=0\n"
+            "set timeout=3\nset default=0\n"
             f"search --no-floppy --fs-uuid --set=root {ids['root_fs_uuid']}\n"
             f"search --no-floppy --fs-uuid --set=esp {ids['esp_uuid'].lower()}\n"
             # The CI test picks the recovery entry with a file on the EFI partition. Anyone who can write that
             # partition can already change the boot, so this opens nothing new; the recovery needs the key.
             "if [ -f ($esp)/xlinos.recovery ]; then set default=1; fi\n"
             f'menuentry "XlinOS (Xlin {rel})" {{\n'
-            f"  linux /boot/vmlinuz-xlin-{rel} root=PARTUUID={ids['root_partuuid']} rw rootfstype=ext4 "
-            "init=/usr/lib/systemd/systemd console=tty0 console=ttyS0,115200 panic=-1 module.sig_enforce=1\n}\n"
+            f"  linux /boot/vmlinuz-xlin-{rel} root=PARTUUID={ids['root_partuuid']} rw rootfstype=ext4 rootwait "
+            f"init=/usr/lib/systemd/systemd {consoles} panic=-1 module.sig_enforce=1\n}}\n"
             f'menuentry "XlinOS recovery (needs the recovery key)" {{\n'
-            f"  linux /boot/vmlinuz-xlin-{rel} root=PARTUUID={ids['root_partuuid']} rw rootfstype=ext4 "
+            f"  linux /boot/vmlinuz-xlin-{rel} root=PARTUUID={ids['root_partuuid']} rw rootfstype=ext4 rootwait "
             "init=/usr/lib/systemd/systemd systemd.unit=xlinos-recovery.target "
-            "console=tty0 console=ttyS0,115200 panic=-1 module.sig_enforce=1\n}\n")
+            f"{consoles} panic=-1 module.sig_enforce=1\n}}\n")
         write(os.path.join(root, "tmp/grub.cfg"), grub_cfg)
 
         # --- steps inside the new system
