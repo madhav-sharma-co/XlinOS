@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Axion Co.
+# SPDX-License-Identifier: GPL-3.0-or-later
+[Unit]
+Description=XlinOS installer
+Requires=basic.target
+After=basic.target
+# Only the USB stick carries the system to install. No login prompt and no shell are started in this target.
+ConditionPathExists=/usr/share/xlinos/xlinos-base.tar.zst
+
+[Service]
+Type=simple
+ExecStart=/usr/lib/xlin/installer/xlin-install
+# come back if it ever stops: there is nothing else on this console
+Restart=always
+RestartSec=2
+StandardInput=tty-force
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/console
+TTYReset=yes
+TTYVHangup=yes
+
+[Install]
+WantedBy=xlinos-install.target

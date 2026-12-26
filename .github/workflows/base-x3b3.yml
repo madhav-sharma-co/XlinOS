@@ -411,7 +411,7 @@ jobs:
       - name: Install host tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends zstd qemu-system-x86 ovmf e2fsprogs gdisk dosfstools mtools
+          sudo apt-get install -y --no-install-recommends zstd qemu-system-x86 ovmf e2fsprogs fdisk gdisk dosfstools mtools
           ls -l /dev/kvm || true
 
       - name: Verify the kernel package against the pin
@@ -467,7 +467,7 @@ jobs:
           retention-days: 14
 
   install:
-    name: Install onto an empty disk with xlin-install-disk and xlin-install-system, boot in QEMU
+    name: Install onto an empty disk and from the USB stick, boot in QEMU
     needs: [x4a, x4b]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
@@ -491,7 +491,7 @@ jobs:
       - name: Install host tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends zstd qemu-system-x86 ovmf e2fsprogs gdisk dosfstools mtools
+          sudo apt-get install -y --no-install-recommends zstd qemu-system-x86 ovmf e2fsprogs fdisk gdisk dosfstools mtools
           ls -l /dev/kvm || true
 
       - name: Verify the kernel package against the pin
@@ -520,6 +520,9 @@ jobs:
 
       - name: Add the recovery key support (X4d)
         run: bash base/build-x4d.sh
+
+      - name: Add the installer support, with mkfs.fat built from source (X4e)
+        run: bash base/build-x4e.sh
 
       - name: Pack the base for the installer
         run: |
@@ -553,11 +556,33 @@ jobs:
         shell: bash
         run: python3 base/scripts/boot-screen.py "$PWD/out8/screen.img" "$PWD/x5-result" | tee x5-screen.txt
 
+      - name: Make the installer USB stick image
+        run: |
+          rm -f out8/installed.img out8/screen.img
+          sudo bash base/build-usb-image.sh out8/xlinos-base.tar.zst "$PWD/kernel-verified/pkg" out9
+          sudo chown -R "$(id -u):$(id -g)" out9
+          df -h .
+
+      - name: Install from the USB stick onto a blank NVMe disk and start it (4 boots)
+        shell: bash
+        run: python3 base/scripts/boot-usb.py "$PWD/out9/xlinos-installer.img" "$PWD/x5-result" | tee x5-usb.txt
+
+      - name: Keep the tested USB image
+        uses: actions/upload-artifact@v4
+        with:
+          name: xlinos-installer-usb
+          path: |
+            out9/xlinos-installer.img.zst
+            out9/xlinos-installer.img.zst.sha256
+          retention-days: 14
+          compression-level: 0
+
       - name: Collect results
         if: always()
         run: |
           mkdir -p result
-          cp -f x5-result/firstboot-serial.log x5-result/screen-serial.log result/ 2>/dev/null || true
+          cp -f x5-result/firstboot-serial.log x5-result/screen-serial.log x5-result/usb-serial.log result/ 2>/dev/null || true
+          { echo '### XlinOS installer USB stick'; grep -E '^XLINOS-USB:' x5-usb.txt 2>/dev/null; } >>"$GITHUB_STEP_SUMMARY"
           { echo '### XlinOS installed disk, screen and keyboard'; grep -E '^XLINOS-SCREEN:' x5-screen.txt 2>/dev/null; } >>"$GITHUB_STEP_SUMMARY"
           { echo '### XlinOS installed disk (installer steps 1 and 2)'; grep -E '^XLINOS-X4C:' x5-summary.txt 2>/dev/null; } >>"$GITHUB_STEP_SUMMARY"
 

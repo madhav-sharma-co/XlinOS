@@ -12,6 +12,8 @@ GRUB in the new system, and puts it at the removable-media path EFI/BOOT/BOOTX64
 No account is created: the first-boot setup (X4c) does that on the first start.
 No firmware boot entry is written (the removable path boots on any UEFI machine).
 The disk is unmounted again at the end, also after an error.
+With --media the disk becomes the installer USB stick instead: it also carries the base archive and the kernel
+package, boots straight into the installer (no login), and gets no recovery key.
 Test aid: XLINOS_INSTALL_NO_CHROOT=1 skips the steps that run inside the new system.
 """
 import argparse, glob, json, os, re, shutil, stat, subprocess, sys, tempfile
@@ -45,6 +47,7 @@ def main():
     ap.add_argument("--key-out", help="write the recovery key to this file (mode 0600) instead of showing it (tests)")
     ap.add_argument("--serial-console", action="store_true",
                     help="make the first serial port the main console (headless machines, VM tests)")
+    ap.add_argument("--media", action="store_true", help="make installer media instead of an installed system")
     a = ap.parse_args()
     if os.geteuid() != 0:
         fail("must run as root")
@@ -172,6 +175,31 @@ def main():
             f"  linux /boot/vmlinuz-xlin-{rel} root=PARTUUID={ids['root_partuuid']} rw rootfstype=ext4 rootwait "
             "init=/usr/lib/systemd/systemd systemd.unit=xlinos-recovery.target "
             f"{consoles} panic=-1 module.sig_enforce=1\n}}\n")
+        if a.media:
+            for need in ("usr/lib/xlin/installer/xlin-install", "usr/lib/systemd/system/xlinos-install.target"):
+                if not os.path.exists(os.path.join(root, need)):
+                    fail(f"the base has no installer support (missing /{need}); run base/build-x4e.sh")
+            if not any(os.path.exists(os.path.join(root, p)) for p in ("usr/bin/mkfs.fat", "usr/sbin/mkfs.fat")):
+                fail("the base has no mkfs.fat; run base/build-x4e.sh")
+            payload = os.path.join(root, "usr/share/xlinos")
+            os.makedirs(os.path.join(payload, "kernel"), exist_ok=True)
+            shutil.copy(a.rootfs, os.path.join(payload, "xlinos-base.tar.zst"))
+            for f in (vmlinuz, modtar, os.path.join(a.kernel_pkg, "SOURCE-PIN.txt"),
+                      os.path.join(a.kernel_pkg, f"config-{rel}"), os.path.join(a.kernel_pkg, f"System.map-{rel}")):
+                if os.path.isfile(f):
+                    shutil.copy(f, os.path.join(payload, "kernel", os.path.basename(f)))
+            screen, serial = "console=ttyS0,115200 console=tty0", "console=tty0 console=ttyS0,115200"
+            entry = (f"  linux /boot/vmlinuz-xlin-{rel} root=PARTUUID={ids['root_partuuid']} rw rootfstype=ext4 rootwait "
+                     "init=/usr/lib/systemd/systemd systemd.unit=xlinos-install.target ")
+            grub_cfg = (
+                "serial --unit=0 --speed=115200\nterminal_input console serial\nterminal_output console serial\n"
+                "set timeout=5\nset default=0\n"
+                f"search --no-floppy --fs-uuid --set=root {ids['root_fs_uuid']}\n"
+                f"search --no-floppy --fs-uuid --set=esp {ids['esp_uuid'].lower()}\n"
+                "if [ -f ($esp)/xlinos.serial ]; then set default=1; fi\n"
+                'menuentry "Install XlinOS" {\n' + entry + screen + " panic=-1 module.sig_enforce=1\n}\n"
+                'menuentry "Install XlinOS (serial console)" {\n'
+                + entry + serial + " xlinos.serial panic=-1 module.sig_enforce=1\n}\n")
         write(os.path.join(root, "tmp/grub.cfg"), grub_cfg)
 
         # --- steps inside the new system
@@ -196,13 +224,15 @@ def main():
             if r.returncode != 0:
                 fail("step inside the new system failed:\n" + r.stdout[-2000:] + r.stderr[-2000:])
             # recovery key: made inside the new system by the same program that uses it; only its hash is stored
-            rk = subprocess.run(["chroot", root, "/usr/bin/env", "-i", "PATH=/usr/bin:/usr/sbin",
-                                 "/usr/lib/xlin/xlin-recover", "--init"], text=True, capture_output=True)
-            recovery_key = rk.stdout.strip()
-            if rk.returncode != 0 or not re.fullmatch(r"[0-9A-Z]{5}(-[0-9A-Z]{5}){4}-[0-9A-Z]", recovery_key):
-                fail("could not create the recovery key:\n" + rk.stderr[-1000:])
-            if not os.path.isfile(os.path.join(root, "etc/xlinos/recovery.hash")):
-                fail("the recovery key hash was not stored")
+            # (installer media has no accounts and gets no key)
+            if not a.media:
+                rk = subprocess.run(["chroot", root, "/usr/bin/env", "-i", "PATH=/usr/bin:/usr/sbin",
+                                     "/usr/lib/xlin/xlin-recover", "--init"], text=True, capture_output=True)
+                recovery_key = rk.stdout.strip()
+                if rk.returncode != 0 or not re.fullmatch(r"[0-9A-Z]{5}(-[0-9A-Z]{5}){4}-[0-9A-Z]", recovery_key):
+                    fail("could not create the recovery key:\n" + rk.stderr[-1000:])
+                if not os.path.isfile(os.path.join(root, "etc/xlinos/recovery.hash")):
+                    fail("the recovery key hash was not stored")
             while mounted and mounted[-1].startswith(root + "/") and mounted[-1].split("/")[-1] in ("dev", "proc", "sys"):
                 run(["umount", mounted.pop()])
             efi = os.path.join(root, "tmp/BOOTX64.EFI")
