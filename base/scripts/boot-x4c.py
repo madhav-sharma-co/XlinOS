@@ -8,8 +8,12 @@ finished, bad input must be refused, then the accounts are created and a real lo
 must work (also: root is refused, a wrong password is refused, SUS and SUR logins work for the new administrator).
 Boot 2 (same disk): no setup, straight to the login prompt; login works again.
 Passwords are random, typed over the serial console with echo off, and removed from every saved log.
-Usage: boot-x4c.py DISK_IMAGE RESULT_DIR
+Usage: boot-x4c.py DISK_IMAGE RESULT_DIR [RECOVERY_KEY_FILE]
+With a recovery key file (installed disks, S6) three more boots test the recovery console: boot 3 refuses a wrong key,
+accepts the right one, sets a new SUR password and shows a new key; boot 4 logs in with the new SUR password (the old
+one fails); boot 5 refuses the old key.
 """
+import codecs
 import os
 import re
 import secrets
@@ -72,6 +76,8 @@ class Console:
 
     def __init__(self):
         self.buf = ""
+        # serial output arrives in arbitrary pieces: a multi-byte symbol (❯ ◆) must not be decoded half by half
+        self.decoder = codecs.getincrementaldecoder("utf-8")("replace")
         self.pos = 0
         self.sock = None
         self.lock = threading.Lock()
@@ -98,7 +104,7 @@ class Console:
             if not data:
                 return
             with self.lock:
-                self.buf += data.decode("utf-8", "replace")
+                self.buf += self.decoder.decode(data)
 
     def send(self, text):
         self.sock.sendall(text.encode())
@@ -157,6 +163,19 @@ def shell(con, command, timeout=60):
     ok = con.expect(token + "_2", timeout)
     text = con.text_since(start)
     return text.split(token + "_2")[0] if ok else None
+
+
+def settle(con, quiet=5, limit=120):
+    """Wait until the console has been silent for QUIET seconds. A starting login program drops input that was
+    typed before it was ready, so right after a boot the name must not be typed at the first sight of the prompt."""
+    end = time.time() + limit
+    size, since = len(con.buf), time.time()
+    while time.time() < end:
+        time.sleep(0.5)
+        if len(con.buf) != size:
+            size, since = len(con.buf), time.time()
+        elif time.time() - since >= quiet:
+            return
 
 
 def login(con, user, password, expect_ok=True):
@@ -244,6 +263,7 @@ def main():
     con.expect(r"password: ", 30); con.send(sus_pw + "\n"); con.expect(r"password again: ", 30); con.send(sus_pw + "\n")
     check("the setup completes", con.expect(r"Setup complete", 120))
     check("boot 1: the login prompt appears after the setup", con.expect(r"xlinos login: ", 180))
+    settle(con)
     con.send("root\n")
     check("root cannot log in", con.expect(r"Password: ", 30) and (con.send(sus_pw + "\n") or True) and con.expect(r"Login incorrect", 90))
     con.expect(r"login: ", 60); con.send(name + "\n"); con.expect(r"Password: ", 30); con.send(SECRETS["wrong_pw"] + "\n")
@@ -272,6 +292,7 @@ def main():
     con = Console()
     check("boot 2: the login prompt appears", con.expect(r"xlinos login: ", 900))
     check("boot 2: the first-boot setup does not run again", not con.seen(r"FIRST-BOOT SETUP"))
+    settle(con)
     con.send(name + "\n")
     ok = con.expect(r"Password: ", 30)
     con.send(login_pw + "\n")
@@ -279,6 +300,102 @@ def main():
     out = shell(con, "xlin prompt")
     check("boot 2: prompt symbol is ❯ for a normal session", out is not None and "❯" in out, repr(out))
     sur_reboot(con, proc, name, "boot 2")
+    con.close()
+    if len(sys.argv) > 3:
+        recovery_tests(name, login_pw, sur_pw)
+
+
+def esp_flag(on):
+    """The test boots the recovery entry by a flag file on the EFI system partition (grub.cfg looks for it)."""
+    target = run_img + "@@1048576"
+    if on:
+        open(os.path.join(work, "flag"), "w").close()
+        subprocess.run(["mcopy", "-o", "-i", target, os.path.join(work, "flag"), "::/xlinos.recovery"], check=True)
+    else:
+        subprocess.run(["mdel", "-i", target, "::/xlinos.recovery"], check=True)
+
+
+KEY_RE = r"\n    ([0-9A-Z]{5}(?:-[0-9A-Z]{5}){4}-[0-9A-Z])\r?\n"
+
+
+def recovery_tests(name, login_pw, old_sur_pw):
+    old_key = open(sys.argv[3]).read().strip()
+    SECRETS["old_recovery_key"] = old_key
+    SECRETS["old_recovery_key_plain"] = old_key.replace("-", "")
+    new_sur = secrets.token_urlsafe(14)
+    SECRETS["new_sur_pw"] = new_sur
+    check("the recovery key from the installer has the expected form",
+          re.fullmatch(r"[0-9A-Z]{5}(-[0-9A-Z]{5}){4}-[0-9A-Z]", old_key) is not None)
+
+    # ---- boot 3: recovery console
+    esp_flag(True)
+    proc = launch()
+    con = Console()
+    check("boot 3: the recovery console appears", con.expect(r"XlinOS RECOVERY", 900))
+    check("boot 3: it asks for the recovery key", con.expect(r"Recovery key: ", 60))
+    time.sleep(15)
+    check("boot 3: no login prompt and no shell are offered", not con.seen(r"xlinos login: "))
+    wrong = "".join(secrets.choice("0123456789ABCDEFGHJKMNPQRSTVWXYZ") for _ in range(26))
+    SECRETS["wrong_key"] = wrong
+    con.send(wrong + "\n")
+    check("a wrong recovery key is refused", con.expect(r"not the recovery key", 60))
+    con.expect(r"Recovery key: ", 30)
+    con.send("tooshort\n")
+    check("a malformed key is refused", con.expect(r"not the recovery key", 60))
+    con.expect(r"Recovery key: ", 30)
+    con.send(old_key.lower() + "\n")
+    check("the right key is accepted (case does not matter)", con.expect(r"New SUR password: ", 60))
+    con.send("Sh0rt\n")
+    check("a short new SUR password is refused", con.expect(r"at least 8 characters", 30))
+    con.expect(r"New SUR password: ", 30); con.send(new_sur + "\n"); con.expect(r"again: ", 30); con.send(new_sur + "x\n")
+    check("two different entries are refused", con.expect(r"do not match", 30))
+    con.expect(r"New SUR password: ", 30); con.send(new_sur + "\n"); con.expect(r"again: ", 30); con.send(new_sur + "\n")
+    got = con.expect(KEY_RE, 60)
+    new_key = None
+    if got:
+        m = re.findall(KEY_RE, con.buf)
+        new_key = m[-1] if m else None
+    check("a NEW recovery key is shown after the reset", bool(new_key) and new_key != old_key, repr(new_key))
+    if new_key:
+        SECRETS["new_recovery_key"] = new_key
+        SECRETS["new_recovery_key_plain"] = new_key.replace("-", "")
+    con.expect(r"Press Enter", 30)
+    con.send("\n")
+    check("boot 3: it restarts the machine when done", con.expect(r"Restarting", 30) and wait_exit(proc, 240))
+    con.close()
+
+    # ---- boot 4: normal boot, new SUR password
+    esp_flag(False)
+    proc = launch()
+    con = Console()
+    check("boot 4: the login prompt appears", con.expect(r"xlinos login: ", 900))
+    settle(con)
+    con.send(name + "\n"); ok = con.expect(r"Password: ", 30); con.send(login_pw + "\n")
+    check("boot 4: the administrator can log in", ok and wait_shell(con))
+    con.send("xlin sur login\n"); con.expect(r"SUR password: ", 30); con.send(old_sur_pw + "\n")
+    out = shell(con, "echo RC_$?")
+    check("the OLD SUR password no longer works (exit 3)", out is not None and "RC_3" in out, repr(out))
+    con.send("xlin sur login\n"); con.expect(r"SUR password: ", 30); con.send(new_sur + "\n")
+    out = shell(con, "xlin prompt")
+    check("the NEW SUR password works (prompt !)", out is not None and "!" in out.replace("xlin prompt", ""), repr(out))
+    out = shell(con, "cat /var/lib/xlinos/recovery.log")
+    leaked = sorted(n for n, v in SECRETS.items() if out and v in out)
+    keyish = re.search(r"[0-9A-Z]{5}(-[0-9A-Z]{5}){2}", out or "")
+    check("the recovery log records the reset and holds no password or key",
+          out is not None and "new key stored" in out and not leaked and not keyish,
+          "leaked: %s, key-like text: %s, log read: %s" % (leaked, bool(keyish), out is not None))
+    con.send("xlin system reboot\n")
+    check("boot 4: SUR reboot ends the machine", wait_exit(proc, 240))
+    con.close()
+
+    # ---- boot 5: the old key must be dead
+    esp_flag(True)
+    proc = launch()
+    con = Console()
+    check("boot 5: the recovery console appears", con.expect(r"Recovery key: ", 900))
+    con.send(old_key + "\n")
+    check("the OLD recovery key is refused after a recovery", con.expect(r"not the recovery key", 60))
+    proc.kill(); proc.wait()
     con.close()
 
 

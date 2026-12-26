@@ -1,0 +1,8 @@
+# SPDX-FileCopyrightText: 2026 Axion Co.
+# SPDX-License-Identifier: GPL-3.0-or-later
+[Unit]
+Description=XlinOS recovery (reset the SUR password with the recovery key)
+Requires=basic.target
+After=basic.target
+Conflicts=rescue.service rescue.target
+AllowIsolate=yes

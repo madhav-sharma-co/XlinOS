@@ -54,7 +54,7 @@ Alternative considered: a single `sudo` with `NOPASSWD` rules. Rejected: no sepa
 | S3 | Session lifetime and timeout | how long an elevation lasts; re-authentication rules |
 | S4 | Brute-force protection | `pam_faillock` thresholds per level |
 | S5 | Auditing | journal fields, retention, tamper resistance (forward-secure sealing) |
-| S6 | Recovery when the SUR credential is lost | offline procedure without a backdoor |
+| S6 | Recovery when the SUR credential is lost | **Decided 2026-12-23: printed recovery key (option A).** Built in the installed base (`xlin-recover`, boot entry "XlinOS recovery"); tested in a VM only, see INSTALLER-DESIGN.md. Email recovery was considered and left out. |
 | S7 | Interaction with display managers and XDE | graphical prompts (polkit agent) |
 | S8 | What SUS may and may not do | the capability list; no package management bypass |
 | S9 | First-boot account creation | who creates SUS and SUR, and how the first credentials are set securely |
@@ -84,7 +84,7 @@ Decided while implementing (documented here so they can be reviewed):
 - Passwords are read from a terminal with echo off or from standard input (`--password-stdin`), never from arguments; they are sent over the local socket only, wiped from memory after use on a best-effort basis, and never logged.
 - Only the helper crate `xlin-privd` contains `unsafe` code (PAM and `SO_PEERCRED` calls, in `ffi.rs`); `xlin-core` and `xlin-cli` still forbid it.
 
-Still open: S5 (audit retention and sealing beyond the journal lines now written), S6 (SUR credential recovery), S7 (graphical prompts), S9 for the installer part (in the source-built base the first-boot setup creates `sur` and the first administrator on the console, see base/README.md, X4c; the installer is not built), S10, S11.
+Still open: S5 (audit retention and sealing beyond the journal lines now written), S6 (recovery key: built for the installer path, not for hardware; GRUB editing is not password-protected, so someone with the machine can still boot with `init=` on the kernel line, which the key does not change), S7 (graphical prompts), S9 for the installer part (in the source-built base the first-boot setup creates `sur` and the first administrator on the console, see base/README.md, X4c; the installer is not built), S10, S11.
 
 ## 5. Trust boundaries
 
