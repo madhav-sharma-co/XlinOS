@@ -531,7 +531,7 @@ jobs:
           truncate -s 6G out8/installed.img
           sudo python3 base/installer/xlin-install-disk --target out8/installed.img --confirm-name out8/installed.img --ids-out out8/ids.json
           sudo python3 base/installer/xlin-install-system --target out8/installed.img --ids out8/ids.json \
-            --rootfs out8/xlinos-base.tar.zst --kernel-pkg "$PWD/kernel-verified/pkg" --hostname xlinos --key-out out8/recovery.key
+            --rootfs out8/xlinos-base.tar.zst --kernel-pkg "$PWD/kernel-verified/pkg" --hostname xlinos --key-out out8/recovery.key --serial-console
           # the installer writes the key file for root only; the boot test (normal user) has to read it
           sudo chown "$(id -u):$(id -g)" out8/installed.img out8/recovery.key
           # the installed disk must not use the fixed identifiers of the test images
@@ -541,11 +541,24 @@ jobs:
         shell: bash
         run: python3 base/scripts/boot-x4c.py "$PWD/out8/installed.img" "$PWD/x5-result" "$PWD/out8/recovery.key" | tee x5-summary.txt
 
+      - name: Install again with the default console (screen first, as on a normal computer)
+        run: |
+          truncate -s 6G out8/screen.img
+          sudo python3 base/installer/xlin-install-disk --target out8/screen.img --confirm-name out8/screen.img --ids-out out8/screen-ids.json
+          sudo python3 base/installer/xlin-install-system --target out8/screen.img --ids out8/screen-ids.json \
+            --rootfs out8/xlinos-base.tar.zst --kernel-pkg "$PWD/kernel-verified/pkg" --hostname xlinos --key-out out8/screen.key
+          sudo chown "$(id -u):$(id -g)" out8/screen.img
+
+      - name: First-boot setup typed on the virtual keyboard, result checked over serial
+        shell: bash
+        run: python3 base/scripts/boot-screen.py "$PWD/out8/screen.img" "$PWD/x5-result" | tee x5-screen.txt
+
       - name: Collect results
         if: always()
         run: |
           mkdir -p result
-          cp -f x5-result/firstboot-serial.log result/ 2>/dev/null || true
+          cp -f x5-result/firstboot-serial.log x5-result/screen-serial.log result/ 2>/dev/null || true
+          { echo '### XlinOS installed disk, screen and keyboard'; grep -E '^XLINOS-SCREEN:' x5-screen.txt 2>/dev/null; } >>"$GITHUB_STEP_SUMMARY"
           { echo '### XlinOS installed disk (installer steps 1 and 2)'; grep -E '^XLINOS-X4C:' x5-summary.txt 2>/dev/null; } >>"$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
