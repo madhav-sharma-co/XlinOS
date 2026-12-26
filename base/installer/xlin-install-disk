@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """XlinOS installer, step 1: choose a disk, partition it, make the file systems.
 
-  xlin-install-disk --list
+  xlin-install-disk --list [--json]
   xlin-install-disk --target /dev/nvme0n1 [--ids-out FILE]        asks you to type the disk name
   xlin-install-disk --target disk.img --confirm-name disk.img     no question (tests)
 
@@ -16,6 +16,19 @@ The result (identifiers and device names) is written as JSON to --ids-out.
 import argparse, json, os, re, stat, subprocess, sys, uuid
 
 ESP_MIB = 512
+ESP_TYPE = "C12A7328-F81F-11D2-BA4B-00A0C93EC93B"
+LINUX_TYPE = "0FC63DAF-8483-4772-8E79-3D69D8477DE4"
+
+
+def wipe_ends(dev):
+    """Zero the first and last MiB: old boot code, partition tables (also the backup GPT) and signatures."""
+    with open(dev, "r+b") as f:
+        size = f.seek(0, os.SEEK_END)
+        for start in (0, max(0, size - 1024 * 1024)):
+            f.seek(start)
+            f.write(bytes(min(1024 * 1024, size)))
+        f.flush()
+        os.fsync(f.fileno())
 
 
 def run(cmd, **kw):
@@ -51,6 +64,18 @@ def boot_disk():
         except subprocess.CalledProcessError:
             continue
         found.add("/dev/" + parent[0] if parent else src)
+    # by device number too: without an initramfs the root file system can be reported as /dev/root
+    for mp in ("/", "/boot/efi"):
+        try:
+            number = os.stat(mp).st_dev
+        except OSError:
+            continue
+        node = os.path.realpath(f"/sys/dev/block/{os.major(number)}:{os.minor(number)}")
+        if not os.path.isdir(node):
+            continue
+        if os.path.exists(os.path.join(node, "partition")):
+            node = os.path.dirname(node)
+        found.add("/dev/" + os.path.basename(node))
     return found
 
 
@@ -58,7 +83,7 @@ def list_disks():
     boot = boot_disk()
     rows = []
     for d in lsblk():
-        if d["type"] != "disk" or re.match(r"(zram|ram|loop)\d", d["name"]):
+        if d["type"] != "disk" or re.match(r"(zram|ram|loop)\d|mmcblk\d+(boot|rpmb)", d["name"]):
             continue
         why = "booted from" if d["path"] in boot else ("mounted" if mounted(d["path"]) else "")
         rows.append((d["path"], d["size"], (d.get("model") or "").strip(), why))
@@ -73,6 +98,7 @@ def fail(msg):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--list", action="store_true")
+    ap.add_argument("--json", action="store_true", help="with --list: machine-readable")
     ap.add_argument("--target")
     ap.add_argument("--confirm-name", help="the target name again (instead of typing it)")
     ap.add_argument("--ids-out")
@@ -80,6 +106,9 @@ def main():
     a = ap.parse_args()
 
     if a.list:
+        if a.json:
+            print(json.dumps([{"path": p, "size": s, "model": m, "refused": w} for p, s, m, w in list_disks()]))
+            return
         for path, size, model, why in list_disks():
             print(f"{path}  {size / 1e9:.1f} GB  {model or '-'}  {('REFUSED: ' + why) if why else 'ok'}")
         return
@@ -124,16 +153,19 @@ def main():
     ids["esp_uuid"] = ids["esp_volid"][:4] + "-" + ids["esp_volid"][4:]
     dev = t
     try:
-        run(["sgdisk", "--zap-all", dev])
-        run(["sgdisk", "-n", f"1:0:+{ESP_MIB}M", "-t", "1:ef00", "-c", "1:XLINOS-ESP", "-u", "1:" + ids["esp_partuuid"],
-             "-n", "2:0:0", "-t", "2:8300", "-c", "2:XLINOS-ROOT", "-u", "2:" + ids["root_partuuid"], dev])
+        wipe_ends(dev)
+        table = ("label: gpt\n"
+                 f'size={ESP_MIB}MiB, type={ESP_TYPE}, name="XLINOS-ESP", uuid={ids["esp_partuuid"]}\n'
+                 f'type={LINUX_TYPE}, name="XLINOS-ROOT", uuid={ids["root_partuuid"]}\n')
+        run(["sfdisk", "--quiet", "--wipe", "always", "--wipe-partitions", "always", dev], input=table)
         if is_file:
             # No loop device needed: make the file systems at the partition offsets inside the file.
+            table_now = json.loads(run(["sfdisk", "--json", dev]).stdout)["partitiontable"]
+            sector = table_now.get("sectorsize", 512)
+
             def part(n):
-                info = run(["sgdisk", "-i", str(n), dev]).stdout
-                first = int(re.search(r"First sector: (\d+)", info).group(1))
-                last = int(re.search(r"Last sector: (\d+)", info).group(1))
-                return first * 512, (last - first + 1) * 512
+                entry = table_now["partitions"][n - 1]
+                return entry["start"] * sector, entry["size"] * sector
             (o1, l1), (o2, l2) = part(1), part(2)
             run(["mkfs.fat", "-F", "32", "-n", "XLINOS-ESP", "-i", ids["esp_volid"], "--offset", str(o1 // 512), t,
                  str(l1 // 1024)])

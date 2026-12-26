@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-FileCopyrightText: 2026 Axion Co.
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Test of xlin-install-disk on a sparse image file. Needs python3, gdisk, dosfstools, e2fsprogs, util-linux, run as root.
+# Test of xlin-install-disk on a sparse image file. Needs python3, fdisk (sfdisk), gdisk (for the checks), dosfstools, e2fsprogs, util-linux, run as root.
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 tool=$here/xlin-install-disk

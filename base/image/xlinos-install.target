@@ -1,0 +1,8 @@
+# SPDX-FileCopyrightText: 2026 Axion Co.
+# SPDX-License-Identifier: GPL-3.0-or-later
+[Unit]
+Description=XlinOS installer (started from the USB stick)
+Requires=basic.target
+After=basic.target
+Conflicts=rescue.service rescue.target
+AllowIsolate=yes

@@ -1,0 +1,148 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Axion Co.
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""XlinOS installer: the program the USB stick starts (xlinos-install.target, on /dev/console, as root).
+
+It asks which disk and what the computer is called, runs the two installer steps (xlin-install-disk, which asks to
+type the disk name before erasing it, and xlin-install-system), shows the recovery key and powers off. No shell is
+ever offered. No account is made here: the first start of the installed system does that.
+"""
+import json
+import os
+import signal
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+PAYLOAD = "/usr/share/xlinos"
+STATE = "/run/xlinos-install"
+MIN_BYTES = 6 * 1024**3
+
+
+def ask(prompt):
+    print(prompt, end="", flush=True)
+    line = sys.stdin.readline()
+    if not line:
+        raise EOFError
+    return line.strip()
+
+
+def clear():
+    print("\033[2J\033[H", end="")
+
+
+def disks():
+    subprocess.run(["udevadm", "settle", "--timeout=30"], check=False, capture_output=True)
+    out = subprocess.run([os.path.join(HERE, "xlin-install-disk"), "--list", "--json"], check=True, text=True,
+                         capture_output=True).stdout
+    rows = json.loads(out)
+    for row in rows:
+        if not row["refused"] and row["size"] < MIN_BYTES:
+            row["refused"] = "too small"
+    return rows
+
+
+def power_off():
+    subprocess.run(["sync"], check=False)
+    subprocess.run(["systemctl", "poweroff"], check=False)
+    signal.pause()
+
+
+def choose_disk():
+    """Returns the device path of the chosen disk."""
+    while True:
+        clear()
+        print("XlinOS INSTALLER (Xlin kernel, test version)\n")
+        print("Installing ERASES the whole disk you choose, including any other system on it.\n")
+        rows = disks()
+        usable = [r for r in rows if not r["refused"]]
+        for r in rows:
+            mark = "%2d)" % (usable.index(r) + 1) if r in usable else "  -"
+            note = "" if r in usable else "   (not offered: %s)" % r["refused"]
+            print(f"  {mark} {r['path']:<16} {r['size'] / 1e9:8.1f} GB  {r['model'] or '-'}{note}")
+        if not usable:
+            print("\nNo disk can be used. If this computer's disk is missing, check that the BIOS storage mode is AHCI,")
+            print("not RAID.")
+        choice = ask("\nDisk number (r = look again, p = power off): ").lower()
+        if choice == "p":
+            power_off()
+        if choice.isdigit() and 1 <= int(choice) <= len(usable):
+            return usable[int(choice) - 1]["path"]
+
+
+def choose_hostname():
+    while True:
+        name = ask("\nName for this computer [xlinos]: ").lower() or "xlinos"
+        ok = len(name) <= 63 and name[0] != "-" and name[-1] != "-" and all(
+            c in "abcdefghijklmnopqrstuvwxyz0123456789-" for c in name)
+        if ok:
+            return name
+        print("Use letters, digits and '-' (not first or last), at most 63 characters.")
+
+
+def install(serial):
+    """One attempt. Returns when nothing was installed; ends the machine when the installation succeeded."""
+    disk = choose_disk()
+    hostname = choose_hostname()
+    os.makedirs(STATE, mode=0o700, exist_ok=True)
+    ids = os.path.join(STATE, "ids.json")
+    keyfile = os.path.join(STATE, "recovery.key")
+    print()
+    if subprocess.call([os.path.join(HERE, "xlin-install-disk"), "--target", disk, "--ids-out", ids]) != 0:
+        ask("\nThe disk was not prepared. Press Enter to start again.")
+        return
+    cmd = [os.path.join(HERE, "xlin-install-system"), "--target", disk, "--ids", ids,
+           "--rootfs", os.path.join(PAYLOAD, "xlinos-base.tar.zst"), "--kernel-pkg", os.path.join(PAYLOAD, "kernel"),
+           "--hostname", hostname, "--key-out", keyfile]
+    if serial:
+        cmd.append("--serial-console")
+    print("\nInstalling. This takes several minutes. Do not turn the computer off or remove the USB stick.\n")
+    old = signal.signal(signal.SIGINT, signal.SIG_IGN)
+    try:
+        result = subprocess.call(cmd)
+    finally:
+        signal.signal(signal.SIGINT, old)
+    if result != 0:
+        ask("\nThe installation FAILED; the disk is not usable yet. Press Enter to start again.")
+        return
+    with open(keyfile) as f:
+        key = f.read().strip()
+    os.remove(keyfile)
+    # From here on there is no way back to the menu: the key must not be lost by a stray Ctrl-C.
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    clear()
+    print("=" * 64)
+    print("RECOVERY KEY (shown only now; write it on paper and keep it safe):\n")
+    print(f"    {key}\n")
+    print("It resets the SUR (root) password from the boot entry 'XlinOS recovery'.")
+    print("Anyone with this key and this computer can do that.")
+    print("=" * 64)
+    while ask("\nType SAVED when you have written it down: ").upper() != "SAVED":
+        pass
+    clear()
+    print("XlinOS is installed.\n")
+    print("The computer will now power off. Then remove the USB stick and turn the computer on:")
+    print("the first start asks you to create the SUR password and your administrator account.\n")
+    ask("Press Enter to power off.")
+    power_off()
+
+
+def main():
+    if os.geteuid() != 0:
+        sys.exit("xlin-install: must run as root")
+    # kernel messages would be written over the questions
+    subprocess.run(["dmesg", "-n", "1"], check=False, capture_output=True)
+    with open("/proc/cmdline") as f:
+        serial = "xlinos.serial" in f.read().split()
+    while True:
+        try:
+            install(serial)
+        except KeyboardInterrupt:
+            print()
+        except (OSError, ValueError, subprocess.CalledProcessError) as e:
+            print(f"\nxlin-install: {e}")
+            ask("Press Enter to start again.")
+
+
+if __name__ == "__main__":
+    main()
