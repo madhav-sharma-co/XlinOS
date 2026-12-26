@@ -5,7 +5,7 @@
 
 Boot A: the default entry, installer on the screen; "p" typed on the virtual keyboard powers off, the disk untouched.
 Boot B: the serial entry; a whole installation, including the refusals (the stick itself, a wrong name).
-Boot C: the NVMe disk alone starts the first-boot setup.
+Boot C: the NVMe disk alone starts the first-boot setup, which is completed.
 Boot D: the NVMe disk's recovery entry accepts the recovery key the installer showed.
 The recovery key is never written to a saved log.
 
@@ -14,6 +14,7 @@ Usage: boot-usb.py USB_IMAGE RESULT_DIR
 import codecs
 import os
 import re
+import secrets
 import shutil
 import socket
 import subprocess
@@ -271,9 +272,23 @@ def install_boot():
 
 
 def disk_boots(key):
+    # recovery needs the accounts, so boot C finishes the first-boot setup and shuts down cleanly
+    passwords = {n: secrets.token_urlsafe(14) for n in ("sur_pw", "login_pw", "sus_pw")}
+    secrets_seen.update(passwords)
     m = Machine(with_stick=False)
     try:
-        check("boot C: the installed disk starts the first-boot setup", m.expect(r"FIRST-BOOT SETUP", 900))
+        need("boot C: the installed disk starts the first-boot setup", m.expect(r"FIRST-BOOT SETUP", 900))
+        for prompt, answer in ((r"SUR password: ", passwords["sur_pw"]), (r"SUR password again: ", passwords["sur_pw"]),
+                               (r"Administrator name: ", "usbadmin"), (r"password: ", passwords["login_pw"]),
+                               (r"password again: ", passwords["login_pw"]), (r"password: ", passwords["sus_pw"]),
+                               (r"password again: ", passwords["sus_pw"])):
+            need("boot C: the setup asks " + prompt.strip(": "), m.expect(prompt, 90))
+            m.send(answer + "\n")
+        need("boot C: the setup completes", m.expect(r"Setup complete", 180))
+        check("boot C: the login prompt carries the chosen computer name", m.expect(r"testpc login: ", 240))
+        time.sleep(10)
+        m.mon.sendall(b"system_powerdown\n")  # the power button
+        check("boot C: the power button shuts the computer down", m.ended(300))
     finally:
         m.stop()
     esp_flag(disk_img, "xlinos.recovery", True)
