@@ -10,10 +10,12 @@ permissions:
 
 jobs:
   repository-selftest:
-    name: Repository self-test
+    name: Repository and documentation checks
     runs-on: ubuntu-latest
     steps:
       - name: Check out source
         uses: actions/checkout@v4
       - name: Run repository self-test
         run: bash tests/repository-selftest.sh
+      - name: Check documentation headers and relative links
+        run: bash tests/docs-check.sh
