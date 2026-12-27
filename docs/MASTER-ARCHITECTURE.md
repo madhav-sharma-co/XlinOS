@@ -32,11 +32,11 @@ Evidence: the inventory in section 11 is a historical snapshot from the start of
 | QEMU + OVMF boot self-test of the live ISO | **Implemented** | `tests/boot-live-iso.sh`, `xlinos-selftest` |
 | Hardware report tool for the Dell Latitude 7390 | **Implemented** (untested on the real laptop) | `xlinos-hwreport` |
 | Repository structure self-test | **Implemented** | `tests/repository-selftest.sh`, workflow `repository.yml` |
-| Xlin CLI, `xlin-core` library | **Proposed** (this document) | none |
-| XPM | **Proposed**; ADR-0001 (open PR #9) proposes a renamed pacman fork | PR #9, not merged |
+| Rust workspace (`xlin-core`, `xlin`, `xlin-privd`) | **Implemented; CI-tested** | `Cargo.toml`, `crates/`, `.github/workflows/rust.yml` |
+| XPM | **Built into the live test ISO** from a pinned source revision; production repository and trusted project keyring remain incomplete | `pins/xpm.env`, `docs/LIVE-ISO.md`, roadmap Stage 4 |
 | XDE desktop | **Proposed**; earlier Arch/Hyprland/compositor work exists only in unmerged PRs and old branches | PRs #1 to #6 |
-| LFS-based source-built base | **Proposed**; ADR-0001 | PR #9 |
-| Installer | **Proposed**; earlier installer work exists only in unmerged PRs #1 to #3 | PRs #1 to #3 |
+| LFS 13.1-method source-built base | **Implemented in stages; VM-tested through X3c**; X4a/X4b merged and X4c in review | `base/`, `base/README.md`, roadmap Stage 5 |
+| Installer | **Implemented in part; CI-tested against disposable virtual disks**; physical-hardware validation remains outstanding | `base/installer/`, `.github/workflows/installer.yml`, roadmap Stage 7 |
 | Real-hardware validation | **Not done** | `docs/LIVE-ISO.md` |
 
 ## 3. System overview
@@ -68,7 +68,7 @@ UEFI firmware -> systemd-boot -> Xlin kernel (EFI stub) + initramfs -> systemd (
               -> XlinOS base userspace -> login (getty / later XDE session)
 ```
 
-Today this path is implemented only inside the Arch-based test ISO. The long-term source-built base is described in [section 9](#9-os-foundation-and-transition).
+The live test ISO uses systemd-boot; the source-built GPT disk uses GRUB EFI. Both paths have QEMU + OVMF coverage at their documented stages. The source-built base is not yet a replacement for the live hardware-test image; see [section 9](#9-os-foundation-and-transition).
 
 ## 4. Components, responsibilities and interfaces
 
@@ -76,7 +76,7 @@ Today this path is implemented only inside the Arch-based test ISO. The long-ter
 
 The root filesystem layout, base userspace, init (systemd), boot integration, default configuration, release metadata (`/usr/lib/os-release`) and the kernel integration contract. It is a set of files and packages, not a program.
 
-Interfaces: consumes the Xlin kernel artifact ([section 5](#5-kernel-integration-contract)); exposes `/usr/lib/os-release`, systemd units and configuration under `/etc/xlin/` (proposed path; **Unresolved** until the configuration layout is decided).
+Interfaces: consumes the Xlin kernel artifact ([section 5](#5-kernel-integration-contract)); exposes `/usr/lib/os-release`, systemd units and configuration under `/etc/xlin/` (the complete long-term configuration contract remains subject to the decisions listed in section 13).
 
 ### 4.2 Xlin CLI (`xlin`)
 
@@ -94,7 +94,7 @@ Rules: no global state, no privileged operations hidden inside read functions, e
 
 ### 4.4 XPM (`xpm`)
 
-The only package-management interface. Responsibilities and the open choice between a pacman fork and alternatives are in [PACKAGE-MANAGEMENT.md](PACKAGE-MANAGEMENT.md). `xlin` never duplicates it. `xlin` may *report* package-related system facts (for example "N packages installed") only by calling XPM's read-only interface once it exists.
+The intended package-management interface. XPM is built into the live test ISO from a pinned source revision, but a production XlinOS package repository, project keyring and end-to-end install workflow are not complete. Responsibilities and trust requirements are in [PACKAGE-MANAGEMENT.md](PACKAGE-MANAGEMENT.md). `xlin` never duplicates package-management operations.
 
 ### 4.5 XDE (Xlin Desktop Environment)
 
