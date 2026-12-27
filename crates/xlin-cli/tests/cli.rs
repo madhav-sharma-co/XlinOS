@@ -571,6 +571,12 @@ fn prompt_falls_back_to_plain_symbols_when_the_terminal_or_locale_needs_it() {
         &[("LANG", "C"), ("LC_ALL", "C")],
     );
     assert_eq!(out.stdout, ">\n");
+    // the Linux text console has no glyph for the symbol
+    let out = xlin_env(
+        &["--root", FIXTURE, "prompt"],
+        &[("TERM", "linux"), ("LANG", "C.UTF-8")],
+    );
+    assert_eq!(out.stdout, ">\n");
 }
 
 #[test]

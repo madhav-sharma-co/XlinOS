@@ -11,14 +11,17 @@ Passwords are random, typed over the serial console with echo off, and removed f
 Usage: boot-x4c.py DISK_IMAGE RESULT_DIR [RECOVERY_KEY_FILE]
 With a recovery key file (installed disks, S6) three more boots test the recovery console: boot 3 refuses a wrong key,
 accepts the right one, sets a new SUR password and shows a new key; boot 4 logs in with the new SUR password (the old
-one fails); boot 5 refuses the old key.
+one fails); boot 5 refuses the old key. On those disks boot 2 also tests the network: an address by DHCP, a name, a
+download over HTTPS with the system's certificates, and the refusal of a server with an untrusted certificate.
 """
 import codecs
+import http.server
 import os
 import re
 import secrets
 import shutil
 import socket
+import ssl
 import subprocess
 import sys
 import threading
@@ -154,6 +157,11 @@ def launch():
 counter = [0]
 
 
+# terminal control sequences: colours and bracketed paste (CSI), and the OSC 3008 context marks that systemd's
+# profile.d snippet writes around every command
+CONTROL = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-9;?]*[ -/]*[@-~]")
+
+
 def shell(con, command, timeout=60):
     """Runs COMMAND in the logged-in shell and returns its output (the typed command echo is cut off)."""
     counter[0] += 1
@@ -162,7 +170,8 @@ def shell(con, command, timeout=60):
     con.send("%s; echo %s_$((1+1))\n" % (command, token))
     ok = con.expect(token + "_2", timeout)
     text = con.text_since(start)
-    return text.split(token + "_2")[0] if ok else None
+    # cut at the end of the echoed command line, so that neither it nor the prompt before it can satisfy a check
+    return CONTROL.sub("", text.split(token + "_2")[0].split("\x1b[?2004l", 1)[-1]) if ok else None
 
 
 def settle(con, quiet=5, limit=120):
@@ -222,6 +231,59 @@ def sur_reboot(con, proc, name, what):
     action = "shutdown" if what == "boot 2" else "reboot"
     con.send("xlin system %s\n" % action)
     check(what + ": SUR %s ends the machine" % action, wait_exit(proc, 240))
+
+
+UNTRUSTED_TEXT = "XLINOS-UNTRUSTED-SERVER"
+
+
+def untrusted_server():
+    """An HTTPS server on this host with a certificate nobody vouches for; the VM reaches it as 10.0.2.2."""
+    key, cert = os.path.join(work, "tls.key"), os.path.join(work, "tls.crt")
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=10.0.2.2",
+                    "-addext", "subjectAltName=IP:10.0.2.2", "-keyout", key, "-out", cert], check=True,
+                   capture_output=True)
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            body = (UNTRUSTED_TEXT + "\n").encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))  # otherwise curl reports the close as an error
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    server.handle_error = lambda *args: None  # the refused handshake is the point of the test
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(cert, key)
+    server.socket = context.wrap_socket(server.socket, server_side=True)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
+def network_tests(con):
+    out = shell(con, "for i in $(seq 30); do ip -4 -o addr show scope global | grep -q ' 10\\.0\\.2\\.' && break; "
+                     "sleep 2; done; ip -4 -o addr show scope global", 120)
+    check("the network gets an address by DHCP", out is not None and re.search(r"inet 10\.0\.2\.\d+/", out), repr(out))
+    out = shell(con, "getent ahostsv4 github.com | head -1", 60)
+    check("a name resolves", out is not None and re.search(r"\d+\.\d+\.\d+\.\d+\s+STREAM", out), repr(out))
+    out = shell(con, "curl -sS -o /dev/null --retry 5 --retry-delay 5 --retry-all-errors --max-time 60 "
+                     "-w 'HTTP=%{http_code} VERSION=%{http_version}\\n' https://github.com/; echo RC_$?", 420)
+    check("curl downloads over HTTPS with the system's certificates, using HTTP/2",
+          out is not None and "HTTP=200 VERSION=2" in out and "RC_0" in out, repr(out))
+    server = untrusted_server()
+    try:
+        url = "https://10.0.2.2:%d/" % server.server_address[1]
+        out = shell(con, "curl -sS --max-time 30 %s; echo RC_$?" % url, 90)
+        check("a server with an untrusted certificate is refused",
+              out is not None and "RC_60" in out and UNTRUSTED_TEXT not in out, repr(out))
+        out = shell(con, "curl -sS -k --max-time 30 %s; echo RC_$?" % url, 90)
+        check("(that server does answer when the check is switched off by hand)",
+              out is not None and UNTRUSTED_TEXT in out and "RC_0" in out, repr(out))
+    finally:
+        server.shutdown()
 
 
 def main():
@@ -299,6 +361,9 @@ def main():
     check("boot 2: the administrator can log in", ok and wait_shell(con))
     out = shell(con, "xlin prompt")
     check("boot 2: prompt symbol is ❯ for a normal session", out is not None and "❯" in out, repr(out))
+    check("boot 2: the shell shows the XlinOS prompt", con.seen(r"\w+@xlinos ~ ❯ "))
+    if len(sys.argv) > 3:  # an installed disk; the X3c test image has no curl
+        network_tests(con)
     sur_reboot(con, proc, name, "boot 2")
     con.close()
     if len(sys.argv) > 3:

@@ -165,12 +165,18 @@ def type_line(monitor, text):
     monitor.sendall(b"sendkey ret\n")
 
 
+# terminal control sequences: colours and bracketed paste (CSI), and the OSC 3008 context marks that systemd's
+# profile.d snippet writes around every command
+CONTROL = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-9;?]*[ -/]*[@-~]")
+
+
 def shell(sock, command, token, timeout=90):
     global pos
     start = pos
     sock.sendall(("%s; echo %s_$((1+1))\n" % (command, token)).encode())
     ok = expect(token + "_2", timeout)
-    return buf[start:pos] if ok else None
+    # only what follows the echoed command line: the prompt itself shows the privilege symbol
+    return CONTROL.sub("", buf[start:pos].split("\x1b[?2004l", 1)[-1]) if ok else None
 
 
 def main():

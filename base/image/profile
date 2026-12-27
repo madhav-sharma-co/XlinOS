@@ -1,0 +1,11 @@
+# SPDX-FileCopyrightText: 2026 Axion Co.
+# SPDX-License-Identifier: GPL-3.0-or-later
+# XlinOS /etc/profile: the environment of every login shell.
+export PATH=/usr/local/bin:/usr/local/sbin:/usr/bin:/usr/sbin
+export LANG="${LANG:-C.UTF-8}"
+umask 022
+for xlinos_file in /etc/profile.d/*.sh; do
+  # shellcheck source=/dev/null
+  if [ -r "$xlinos_file" ]; then . "$xlinos_file"; fi
+done
+unset xlinos_file

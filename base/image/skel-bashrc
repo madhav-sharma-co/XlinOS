@@ -1,0 +1,2 @@
+# ~/.bashrc: shells started inside a session. Add your own settings below.
+[ -r /etc/profile.d/xlinos-prompt.sh ] && . /etc/profile.d/xlinos-prompt.sh

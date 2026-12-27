@@ -128,7 +128,7 @@ The prompt is a shell prompt, not part of the `xlin` binary. It is shipped as a 
 | SUS administrator | `◆` | `admin@xlin ~/docs ◆` |
 | SUR root | `!` | `root@xlin ~/docs !` |
 
-Rules: user name from the effective user; host name is the system host name (default `xlin`); the directory is `$PWD` with `$HOME` replaced by `~`; the symbol is chosen from the effective identity, never from a variable the user can set; colour only when the terminal supports it, otherwise the same text with no escape codes; non-UTF-8 terminals fall back to `>`, `*` and `#`. The symbol comes from `xlin prompt`, which shows `◆` or `!` only while a verified session exists (see section 9 and [SECURITY-ARCHITECTURE.md](SECURITY-ARCHITECTURE.md) section 4a). Snippet: `PS1='\u@\h \w $(xlin prompt) '`.
+Rules: user name from the effective user; host name is the system host name (default `xlin`); the directory is `$PWD` with `$HOME` replaced by `~`; the symbol is chosen from the effective identity, never from a variable the user can set; colour only when the terminal supports it, otherwise the same text with no escape codes; non-UTF-8 terminals, `TERM=dumb` and the Linux text console (`TERM=linux`, whose font has no `❯`) fall back to `>`, `+` and `!`. The symbol comes from `xlin prompt`, which shows `◆` or `!` only while a verified session exists (see section 9 and [SECURITY-ARCHITECTURE.md](SECURITY-ARCHITECTURE.md) section 4a). Snippet: `PS1='\u@\h \w $(xlin prompt) '`.
 
 ## 7. Testing requirements
 
@@ -150,7 +150,7 @@ Rules: user name from the effective user; host name is the system host name (def
 
 | Command | Needs | Notes |
 |---|---|---|
-| `xlin prompt` | nothing | prints `❯`, `◆` or `!` (ASCII `>`, `+`, `!` when `TERM=dumb` or the locale is not UTF-8); JSON `{level, symbol}` |
+| `xlin prompt` | nothing | prints `❯`, `◆` or `!` (ASCII `>`, `+`, `!` when `TERM` is `dumb` or `linux`, or the locale is not UTF-8); JSON `{level, symbol}` |
 | `xlin sus login`, `xlin sur login` | membership of `xlin-admin` and the level's password | password prompt with echo off, or `--password-stdin`; a password is never accepted as an argument |
 | `xlin sus logout`, `xlin sur logout` | an active session | ends the session |
 | `xlin sus status`, `xlin sur status` | nothing | JSON `{active, seconds_left}` |
