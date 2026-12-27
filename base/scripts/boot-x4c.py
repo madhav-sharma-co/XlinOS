@@ -157,6 +157,11 @@ def launch():
 counter = [0]
 
 
+# terminal control sequences: colours and bracketed paste (CSI), and the OSC 3008 context marks that systemd's
+# profile.d snippet writes around every command
+CONTROL = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-9;?]*[ -/]*[@-~]")
+
+
 def shell(con, command, timeout=60):
     """Runs COMMAND in the logged-in shell and returns its output (the typed command echo is cut off)."""
     counter[0] += 1
@@ -166,7 +171,7 @@ def shell(con, command, timeout=60):
     ok = con.expect(token + "_2", timeout)
     text = con.text_since(start)
     # cut at the end of the echoed command line, so that neither it nor the prompt before it can satisfy a check
-    return text.split(token + "_2")[0].split("\x1b[?2004l", 1)[-1] if ok else None
+    return CONTROL.sub("", text.split(token + "_2")[0].split("\x1b[?2004l", 1)[-1]) if ok else None
 
 
 def settle(con, quiet=5, limit=120):
@@ -356,7 +361,7 @@ def main():
     check("boot 2: the administrator can log in", ok and wait_shell(con))
     out = shell(con, "xlin prompt")
     check("boot 2: prompt symbol is ❯ for a normal session", out is not None and "❯" in out, repr(out))
-    check("boot 2: the shell shows the XlinOS prompt", con.seen(r"[a-z]+@xlinos ~ ❯ "))
+    check("boot 2: the shell shows the XlinOS prompt", con.seen(r"\w+@xlinos ~ ❯ "))
     if len(sys.argv) > 3:  # an installed disk; the X3c test image has no curl
         network_tests(con)
     sur_reboot(con, proc, name, "boot 2")
