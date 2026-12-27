@@ -6,7 +6,7 @@
 #   LFS=/dir/with/the/X4e/result  base/build-x4f.sh        (normal user with sudo)
 # Every source is downloaded over HTTPS and checked against a pinned SHA-256 before it is used. The archives' MD5 sums
 # equal those printed in the BLFS 13.1 book. The certificate list is certdata.txt of NSS 3.135 (Mozilla's mirror on
-# GitHub, pinned by commit), turned into a bundle of server-authentication roots by curl's own mk-ca-bundle.pl.
+# GitHub, pinned by tag and commit), turned into a bundle of server-authentication roots by curl's own mk-ca-bundle.pl.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 : "${LFS:?LFS must be set}"
@@ -23,8 +23,12 @@ get() {  # get FILE SHA256 URL
   curl --fail --location --proto '=https' --retry 4 --retry-all-errors -o "$tmp/$1" "$3"
   echo "$2  $tmp/$1" | sha256sum -c -
 }
-get certdata.txt 6d177e33ab54b338edfee24dc3868585833636716a320a725137ab4a15927292 \
-  "https://raw.githubusercontent.com/nss-dev/nss/$nss_commit/lib/ckfw/builtins/certdata.txt"
+# the certificate list comes over git (the raw-file address does not serve it): the pinned tag must still be at the
+# pinned commit, and the file must still have the pinned checksum
+git clone -q --depth 1 --branch NSS_3_135_RTM --filter=blob:none --no-checkout https://github.com/nss-dev/nss "$tmp/nss"
+[ "$(git -C "$tmp/nss" rev-parse 'HEAD^{commit}')" = "$nss_commit" ] || { echo "the NSS tag moved" >&2; exit 1; }
+git -C "$tmp/nss" show "$nss_commit:lib/ckfw/builtins/certdata.txt" >"$tmp/certdata.txt"
+echo "6d177e33ab54b338edfee24dc3868585833636716a320a725137ab4a15927292  $tmp/certdata.txt" | sha256sum -c -
 get libpsl.tar.gz 93941f85a1e7bd593fa94f299233cb5dfc91cd144fd9a78a6ceb75001c5b03be \
   https://github.com/rockdaboot/libpsl/releases/download/0.23.3/libpsl-0.23.3.tar.gz
 get nghttp2.tar.xz e05cb1388eaca3830aded4ccf20044b6e1ac1a61411dcca11b0437c4285c8bc2 \
