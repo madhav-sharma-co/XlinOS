@@ -8,9 +8,9 @@
 Mounts the two partitions, unpacks the base root file system, installs the pinned Xlin kernel
 (from a package directory already verified by scripts/verify-kernel-package.sh), writes
 /etc/fstab and the GRUB configuration with this disk's own identifiers, runs depmod and builds
-GRUB in the new system, and puts it at the removable-media path EFI/BOOT/BOOTX64.EFI.
+GRUB in the new system, and puts it at the removable-media path EFI/BOOT/BOOTX64.EFI and at EFI/XlinOS/grubx64.efi.
 No account is created: the first-boot setup (X4c) does that on the first start.
-No firmware boot entry is written (the removable path boots on any UEFI machine).
+No firmware setting is changed here (xlin-boot-entry, step 3, adds the boot menu entry).
 The disk is unmounted again at the end, also after an error.
 With --media the disk becomes the installer USB stick instead: it also carries the base archive and the kernel
 package, boots straight into the installer (no login), and gets no recovery key.
@@ -241,6 +241,9 @@ def main():
                     fail("the GRUB program is not an EFI executable")
             os.makedirs(os.path.join(root, "boot/efi/EFI/BOOT"), exist_ok=True)
             shutil.copy(efi, os.path.join(root, "boot/efi/EFI/BOOT/BOOTX64.EFI"))
+            if not a.media:  # the path the firmware boot menu entry points to (xlin-boot-entry)
+                os.makedirs(os.path.join(root, "boot/efi/EFI/XlinOS"), exist_ok=True)
+                shutil.copy(efi, os.path.join(root, "boot/efi/EFI/XlinOS/grubx64.efi"))
             os.remove(efi)
         os.remove(os.path.join(root, "tmp/grub.cfg"))
 

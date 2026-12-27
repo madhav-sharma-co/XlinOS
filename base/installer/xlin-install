@@ -3,9 +3,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """XlinOS installer: the program the USB stick starts (xlinos-install.target, on /dev/console, as root).
 
-It asks which disk and what the computer is called, runs the two installer steps (xlin-install-disk, which asks to
-type the disk name before erasing it, and xlin-install-system), shows the recovery key and powers off. No shell is
-ever offered. No account is made here: the first start of the installed system does that.
+It asks which disk and what the computer is called, runs the installer steps (xlin-install-disk, which asks to type
+the disk name before erasing it, xlin-install-system and xlin-boot-entry), shows the recovery key and powers off. No
+shell is ever offered. No account is made here: the first start of the installed system does that.
 """
 import json
 import os
@@ -105,6 +105,7 @@ def install(serial):
     if result != 0:
         ask("\nThe installation FAILED; the disk is not usable yet. Press Enter to start again.")
         return
+    entry = subprocess.call([os.path.join(HERE, "xlin-boot-entry"), "--disk", disk])
     with open(keyfile) as f:
         key = f.read().strip()
     os.remove(keyfile)
@@ -121,6 +122,9 @@ def install(serial):
         pass
     clear()
     print("XlinOS is installed.\n")
+    if entry != 0:
+        print("XlinOS could not be added to the computer's boot menu. It normally still starts by itself; if it does")
+        print("not, choose the disk in the firmware's boot menu.\n")
     print("The computer will now power off. Then remove the USB stick and turn the computer on:")
     print("the first start asks you to create the SUR password and your administrator account.\n")
     ask("Press Enter to power off.")

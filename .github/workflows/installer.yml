@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   disk:
-    name: Partition and format an image (xlin-install-disk)
+    name: Disk step and boot menu entry (installer)
     runs-on: ubuntu-latest
     steps:
       - name: Check out source
@@ -20,8 +20,12 @@ jobs:
       - name: Install tools
         run: sudo apt-get update -q && sudo apt-get install -y -q gdisk fdisk dosfstools e2fsprogs
       - name: Run the test
+        shell: bash  # with pipefail: a failing test must fail the job although its output goes through tee
         run: sudo bash base/installer/test-install-disk.sh | tee installer-summary.txt
+      - name: Test the boot menu entry (xlin-boot-entry)
+        shell: bash
+        run: python3 base/installer/test-boot-entry.py | tee -a installer-summary.txt
       - name: Summary
         if: always()
         run: |
-          { echo '### XlinOS installer: disk step'; echo '```'; cat installer-summary.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo '### XlinOS installer: disk step and boot menu entry'; echo '```'; cat installer-summary.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
