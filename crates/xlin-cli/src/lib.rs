@@ -55,16 +55,16 @@ fn show(
     }
 }
 
-/// True when the prompt symbol should be plain ASCII: a terminal that cannot show symbols or a locale
-/// that is not UTF-8. This changes only how the level is drawn, never which level it is.
+/// True when the prompt symbol should be plain ASCII: a terminal that cannot show symbols (`dumb`, or the
+/// Linux text console, whose built-in font has no `❯`) or a locale that is not UTF-8. This changes only how the level is drawn, never which level it is.
 fn plain_prompt() -> bool {
-    let term_dumb = std::env::var("TERM").is_ok_and(|t| t == "dumb");
+    let plain_term = std::env::var("TERM").is_ok_and(|t| t == "dumb" || t == "linux");
     let locale = ["LC_ALL", "LC_CTYPE", "LANG"]
         .iter()
         .find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty()))
         .unwrap_or_default()
         .to_ascii_lowercase();
-    term_dumb || !(locale.contains("utf-8") || locale.contains("utf8"))
+    plain_term || !(locale.contains("utf-8") || locale.contains("utf8"))
 }
 
 /// Prints the helper's answer and returns the exit code: 0 done, 3 not allowed, 1 failed.

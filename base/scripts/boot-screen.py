@@ -170,7 +170,8 @@ def shell(sock, command, token, timeout=90):
     start = pos
     sock.sendall(("%s; echo %s_$((1+1))\n" % (command, token)).encode())
     ok = expect(token + "_2", timeout)
-    return buf[start:pos] if ok else None
+    # only what follows the echoed command line: the prompt itself shows the privilege symbol
+    return buf[start:pos].split("\x1b[?2004l", 1)[-1] if ok else None
 
 
 def main():

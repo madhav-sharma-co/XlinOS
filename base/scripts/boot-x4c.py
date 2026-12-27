@@ -165,7 +165,8 @@ def shell(con, command, timeout=60):
     con.send("%s; echo %s_$((1+1))\n" % (command, token))
     ok = con.expect(token + "_2", timeout)
     text = con.text_since(start)
-    return text.split(token + "_2")[0] if ok else None
+    # cut at the end of the echoed command line, so that neither it nor the prompt before it can satisfy a check
+    return text.split(token + "_2")[0].split("\x1b[?2004l", 1)[-1] if ok else None
 
 
 def settle(con, quiet=5, limit=120):
@@ -239,9 +240,11 @@ def untrusted_server():
 
     class Handler(http.server.BaseHTTPRequestHandler):
         def do_GET(self):
+            body = (UNTRUSTED_TEXT + "\n").encode()
             self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))  # otherwise curl reports the close as an error
             self.end_headers()
-            self.wfile.write((UNTRUSTED_TEXT + "\n").encode())
+            self.wfile.write(body)
 
         def log_message(self, *args):
             pass
@@ -353,6 +356,7 @@ def main():
     check("boot 2: the administrator can log in", ok and wait_shell(con))
     out = shell(con, "xlin prompt")
     check("boot 2: prompt symbol is ❯ for a normal session", out is not None and "❯" in out, repr(out))
+    check("boot 2: the shell shows the XlinOS prompt", con.seen(r"[a-z]+@xlinos ~ ❯ "))
     if len(sys.argv) > 3:  # an installed disk; the X3c test image has no curl
         network_tests(con)
     sur_reboot(con, proc, name, "boot 2")
