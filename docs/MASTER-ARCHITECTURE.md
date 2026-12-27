@@ -5,7 +5,7 @@ SPDX-License-Identifier: CC-BY-4.0
 
 # XlinOS master architecture specification
 
-Status: **Stage 0 proposal for maintainer review.** Nothing in the "Planned" column below exists yet. Marks used throughout: **Implemented** (in `main`, with CI evidence), **Proposed** (written down, not built), **Unresolved** (a maintainer decision is needed).
+Status: **Living architecture document.** Stage 0 and Stage 1 are merged; later stages are in progress. Status labels are evidence-based: **Implemented** (code or configuration exists), **CI-tested** (the named workflow exercises it), **VM-tested** (booted in QEMU/OVMF), **Hardware-validated** (a physical-device test is recorded), **Proposed** (designed but not implemented), and **Unresolved** (a maintainer decision is still needed). Do not infer release readiness from implementation or VM testing.
 
 This document is the master. [ARCHITECTURE.md](ARCHITECTURE.md) is the earlier, shorter boot-path note and stays valid; where the two differ, this one wins and the difference is listed in section 12.
 
@@ -23,7 +23,7 @@ XlinOS and the Xlin kernel are independent products with separate repositories a
 
 ## 2. What exists today
 
-Evidence: repository inspected at `main` = `2ecf514` on 2026-12-06. See [section 11](#11-repository-state-at-stage-0-start) for the full inventory.
+Evidence: the inventory in section 11 is a historical snapshot from the start of Stage 0, not the current repository state. Current implementation and validation status is summarized in the [roadmap](ROADMAP.md), [build and testing guide](BUILD-AND-TESTING.md), [live ISO notes](LIVE-ISO.md), and [base build notes](../base/README.md).
 
 | Area | State | Evidence |
 |---|---|---|
@@ -108,11 +108,11 @@ Placeholders. No design is committed. A Store, if built, sits on top of XPM and 
 
 | Component | Proposed ownership | State |
 |---|---|---|
-| Installer | XlinOS repo, UEFI + ext4 + systemd-boot first; must reuse the safety rules from PRs #1 to #3 (target validation, protect install medium) | Proposed |
-| Boot integration | `profiles/`, `scripts/`; systemd-boot, kernel entry, initramfs | Live ISO part Implemented |
-| Services | systemd units shipped by packages | Proposed |
+| Installer | XlinOS repo; UEFI + GPT/EFI + ext4; validate targets and protect the booted/install medium | Implemented in part: disk/system installer and recovery components exist with CI tests; physical-disk validation remains outstanding |
+| Boot integration | Live ISO uses UEFI/systemd-boot; source-built disk uses GRUB EFI; initramfs and kernel integration | Implemented in live ISO and source-built image; QEMU/OVMF-tested |
+| Services | systemd units shipped by packages, including first-boot and privilege-helper units | Implemented in parts of the live image and source-built base; see stage status |
 | Configuration | `/etc/xlin/` plus systemd drop-ins | Unresolved |
-| Security | [SECURITY-ARCHITECTURE.md](SECURITY-ARCHITECTURE.md) | Proposed |
+| Security | PAM-backed SUS/SUR, separate credentials, dedicated `xlin-privd` helper, account protections | Implemented in the live-image path and X4b base stage; continue adversarial review and test coverage |
 
 ### 4.8 XlinOS v1.0.0 as a command-line operating system
 
@@ -141,24 +141,24 @@ XlinOS must not track a moving kernel branch and must not rebuild the kernel.
 
 ## 6. Repository layout
 
-Principle: add directories, do not move existing files. Everything below marked *new* is created only when its stage begins, not in Stage 0.
+Current layout at the time of this update. The historical Stage 0 inventory in section 11 must not be used as a description of today's tree.
 
 ```text
 XlinOS/
-├── docs/                     existing: ARCHITECTURE, ROADMAP, LICENSING, LIVE-ISO; Stage 0 adds the rest
+├── docs/                     architecture, roadmap, security, build, licensing and development guides
 │   └── decisions/            ADRs (ADR-0001 is open as PR #9)
-├── kernel/                   existing: xlin-pin.env (kernel integration contract lives here)
-├── profiles/x86_64/          existing: Arch-based live-ISO profile (kept as the test environment)
-├── packaging/                existing placeholder; XPM build recipes later
-├── scripts/                  existing: build-live-iso.sh, verify-kernel-package.sh
-├── tests/                    existing: repository-selftest.sh, boot-live-iso.sh
-├── .github/workflows/        existing: repository.yml, live-iso.yml
-├── Cargo.toml                new (Stage 1): workspace root for the Rust crates
-├── crates/                   new (Stage 1)
+├── kernel/                   pinned Xlin kernel integration metadata
+├── profiles/x86_64/          Arch-based live-ISO profile
+├── packaging/                package and image integration
+├── scripts/                  live-image, kernel verification and source build tooling
+├── tests/                    repository, VM, image and installer tests
+├── .github/workflows/        Rust, live ISO, installer and base build workflows
+├── Cargo.toml                Rust workspace
+├── crates/                   xlin-core, xlin-cli and xlin-privd
 │   ├── xlin-core/            library
 │   └── xlin-cli/             binary named `xlin`
-├── config/                   new (when configuration layout is decided)
-└── base/                     new (X3 of ADR-0001): scripted LFS-method build, only after approval
+├── pins/                     pinned external source metadata
+└── base/                     LFS-method source-built userspace and image pipeline
 ```
 
 Small components stay in this repository. The XPM source is the single exception under discussion (ADR-0001 asks for a separate `xpm` repository because it is a fork of third-party GPL code with its own history); that is a maintainer decision, marked **Unresolved**.
@@ -224,11 +224,15 @@ Rules: never delete the Arch path before the source-built path passes the same t
 
 None was merged, closed or edited. PRs #1 to #5 target a tree layout (`profile/`, `build.sh`) that no longer exists on `main`.
 
-## 11. Repository state at Stage 0 start
+## 11. Historical repository state at Stage 0 start
 
-- `main` at `2ecf514`: documentation (README, CONTRIBUTING, four files under `docs/`, three sub-READMEs), the live-ISO scripts and tests, one x86_64 profile, two workflows; no `LICENSE` file; no Rust code; no tags or releases.
-- Branches: `main` plus 20 others (installer, compositor, desktop and `ci-shots-*` screenshot branches, `restore/iso-baseline-8c461f9`, `docs/adr-lfs-base-xpm`, two live-ISO feature branches already merged).
-- CI on `main`: *Repository checks* (static) and *Live ISO* (builds in an Arch container, boots in QEMU + OVMF), both green at the last run (2026-12-05).
+The following is retained as an audit snapshot only. It describes `main` at `2ecf514` on 2026-12-06 and is **not** the current repository inventory:
+
+- At that point the repository had the initial documentation, live-ISO scripts and tests, one x86_64 profile and two workflows; it did not yet contain the Rust workspace or source-built `base/` pipeline.
+- The branch and pull-request inventory recorded at that date is historical and should not be used to infer current branch state.
+- The CI statement in the original snapshot described the last runs known on 2026-12-05 only. Consult current GitHub Actions runs for current status.
+
+For current files and milestone status, use section 6 and the linked roadmap/build documents above.
 
 ## 12. Differences from ARCHITECTURE.md
 
@@ -245,7 +249,7 @@ None was merged, closed or edited. PRs #1 to #5 target a tree layout (`profile/`
 | U2 | XPM base: fork of pacman (ADR-0001) versus another approach; separate repository or not | before X0 |
 | U3 | ~~Confirm LFS 13.1 instead of 13.0~~ **Resolved:** LFS 13.1 (systemd) chosen by the maintainer; sources pinned in `base/` | resolved |
 | U4 | Configuration layout (`/etc/xlin/`) | Stage 2 |
-| U5 | SUS and SUR mechanism (PAM stack, sudo or polkit, account names) | before any privileged `xlin` command |
+| U5 | ~~SUS/SUR mechanism~~ **Resolved:** PAM-backed SUS/SUR with a separate `xlin-privd` helper and protected accounts; retain ongoing security review | resolved for the implemented path |
 | U6 | Release signing key (offline, maintainer) | before a signed XlinOS or kernel release |
 | U7 | Fate of PRs #1 to #6 | maintainer |
 | U8 | Glibc 2.44 / kernel 6.18.64 compatibility for the LFS 13.1 base (X3a builds glibc with `--enable-kernel=5.10` against the Linux 7.1.8 API headers that LFS ships; running it on the Xlin kernel is tested in X3b-3 by a 13-interface C test and a full systemd boot in QEMU; see base/README.md for what that does and does not show) | X3b |
