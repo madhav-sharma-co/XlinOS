@@ -22,7 +22,7 @@ mod ops;
 
 use std::fs;
 use std::io::{Read, Write};
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
 use std::path::Path;
 use std::time::Duration;
 use xlin_core::privilege::{
@@ -127,6 +127,21 @@ fn write_session(caller: &Caller, level: Level) -> Result<u64, String> {
         .mode(0o755)
         .create(dir)
         .map_err(|e| format!("cannot create {SESSION_DIR}: {e}"))?;
+
+    // Session files are the authorization token. Refuse a symlink, non-directory, non-root
+    // owner, or group/world-writable directory before creating or replacing one. The parent
+    // (/run/xlin) must also be trusted so an unprivileged user cannot swap the sessions path.
+    for path in [Path::new("/run/xlin"), dir] {
+        let metadata = fs::symlink_metadata(path)
+            .map_err(|e| format!("cannot verify session directory {}: {e}", path.display()))?;
+        if !metadata.file_type().is_dir() || metadata.uid() != 0 || metadata.mode() & 0o022 != 0 {
+            return Err(format!(
+                "refusing unsafe session directory {} (must be a root-owned, non-writable directory)",
+                path.display()
+            ));
+        }
+    }
+
     let expires = privilege::now() + SESSION_SECONDS;
     let name = privilege::session_file(caller.uid, level);
     let final_path = Path::new(&name);
