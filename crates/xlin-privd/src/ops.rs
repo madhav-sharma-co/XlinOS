@@ -5,6 +5,9 @@
 //! `xlin_core::privilege::Op::parse`. There is no shell, the environment is cleared and the programs
 //! are found only in the system directories listed here.
 
+use std::fs::{File, OpenOptions};
+use std::os::fd::AsRawFd;
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use xlin_core::privilege::{Op, ADMIN_GROUP};
@@ -17,6 +20,14 @@ const TOOL_DIRS: [&str; 2] = ["/usr/bin", "/usr/sbin"];
 const FIRST_REGULAR_UID: u32 = 1000;
 /// Lines shown by `xlin log show`.
 const LOG_LINES: &str = "200";
+/// A root-owned runtime lock serialises account checks and mutations across socket-activated workers.
+const ACCOUNT_DB_LOCK: &str = "/run/lock/xlin-privd-account-db.lock";
+/// Linux `flock(2)` operation; the lock is released automatically when the file is closed.
+const LOCK_EX: i32 = 2;
+
+unsafe extern "C" {
+    fn flock(fd: i32, operation: i32) -> i32;
+}
 
 /// One program invocation: the tool name and its arguments.
 #[derive(Debug, PartialEq, Eq)]
@@ -149,6 +160,33 @@ fn check_regular_account(name: &str) -> Result<(), String> {
     }
 }
 
+/// Acquires the account-database lock before reading account/group state or changing an account.
+/// `xlin-privd` is socket-activated, so separate root processes can otherwise pass the
+/// last-administrator check simultaneously and both delete an administrator. The lock file lives
+/// in root-managed `/run/lock`; `O_NOFOLLOW` prevents following a pre-existing symlink.
+fn lock_account_database() -> Result<File, String> {
+    const O_NOFOLLOW: i32 = 0x20000;
+    let file = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .mode(0o600)
+        .custom_flags(O_NOFOLLOW)
+        .open(ACCOUNT_DB_LOCK)
+        .map_err(|e| format!("cannot open account database lock: {e}"))?;
+    loop {
+        // SAFETY: `file` owns a live descriptor; flock only changes its advisory lock state.
+        let rc = unsafe { flock(file.as_raw_fd(), LOCK_EX) };
+        if rc == 0 {
+            return Ok(file);
+        }
+        let error = std::io::Error::last_os_error();
+        if error.kind() != std::io::ErrorKind::Interrupted {
+            return Err(format!("cannot lock account database: {error}"));
+        }
+    }
+}
+
 fn find_tool(tool: &str) -> Option<PathBuf> {
     TOOL_DIRS
         .iter()
@@ -158,6 +196,13 @@ fn find_tool(tool: &str) -> Option<PathBuf> {
 
 /// Runs an operation. `Ok` carries its output; `Err` carries the reason it failed.
 pub fn run(op: &Op) -> Result<String, String> {
+    // Keep this guard alive until every account check and related useradd/usermod/userdel call
+    // has completed. This serialises all account mutations made by xlin-privd workers.
+    let _account_lock = if matches!(op, Op::UserCreate(_) | Op::UserLock(_) | Op::UserDelete(_)) {
+        Some(lock_account_database()?)
+    } else {
+        None
+    };
     if let Op::UserCreate(name) | Op::UserLock(name) | Op::UserDelete(name) = op {
         check_not_credential(name)?;
     }
