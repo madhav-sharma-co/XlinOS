@@ -33,7 +33,7 @@ run_in_chroot -euc "cd /build/x4e/dosfstools-$ver
   make install
   mkfs.fat --help >/dev/null"
 
-for f in xlin-install xlin-install-disk xlin-install-system; do
+for f in xlin-install xlin-install-disk xlin-install-system xlin-boot-entry; do
   python3 -c 'import sys; compile(open(sys.argv[1]).read(), sys.argv[1], "exec")' "$here/installer/$f"
   sudo install -Dm755 "$here/installer/$f" "$LFS/usr/lib/xlin/installer/$f"
 done

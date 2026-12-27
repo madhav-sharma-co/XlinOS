@@ -5,7 +5,7 @@
 
 Boot A: the default entry, installer on the screen; "p" typed on the virtual keyboard powers off, the disk untouched.
 Boot B: the serial entry; a whole installation, including the refusals (the stick itself, a wrong name).
-Boot C: the NVMe disk alone starts the first-boot setup, which is completed.
+Boot C: the firmware starts the boot menu entry (stick still in); the first-boot setup is completed.
 Boot D: the NVMe disk's recovery entry accepts the recovery key the installer showed.
 The recovery key is never written to a saved log.
 
@@ -93,11 +93,12 @@ def disk_untouched():
 
 
 class Machine:
-    """One boot. The firmware settings are fresh every time, as on a computer that never saw this system."""
+    """One boot. Unless kept, the firmware settings are fresh, as on a computer that never saw this system."""
 
-    def __init__(self, with_stick):
+    def __init__(self, with_stick, keep_settings=False, stick_first=True):
         vars_img = os.path.join(work, "vars.fd")
-        shutil.copy(vars_src, vars_img)
+        if not keep_settings:
+            shutil.copy(vars_src, vars_img)
         for p in (serial_path, monitor_path):
             if os.path.exists(p):
                 os.unlink(p)
@@ -112,7 +113,7 @@ class Machine:
                "-netdev", "user,id=n0", "-device", "virtio-net-pci,netdev=n0", "-device", "virtio-rng-pci"]
         if with_stick:
             cmd += ["-device", "qemu-xhci,id=xhci", "-drive", "if=none,id=stick,file=%s,format=raw" % usb_img,
-                    "-device", "usb-storage,bus=xhci.0,drive=stick,removable=on,bootindex=0"]
+                    "-device", "usb-storage,bus=xhci.0,drive=stick,removable=on" + (",bootindex=0" if stick_first else "")]
         self.proc = subprocess.Popen(cmd)
         self.buf, self.pos = "", 0
         self.ser = connect(serial_path)
@@ -265,6 +266,8 @@ def install_boot():
         m.send("saved\n")
         need("boot B: it says XlinOS is installed", m.expect(r"Press Enter to power off", 60))
         m.send("\n")
+        check("boot B: the boot menu entry was written",
+              re.search(r'boot menu: Boot[0-9A-F]{4} "XlinOS" is now first', m.buf) is not None)
         check("boot B: the computer powers off", m.ended(600))
         return key
     finally:
@@ -275,8 +278,12 @@ def disk_boots(key):
     # recovery needs the accounts, so boot C finishes the first-boot setup and shuts down cleanly
     passwords = {n: secrets.token_urlsafe(14) for n in ("sur_pw", "login_pw", "sus_pw")}
     secrets_seen.update(passwords)
-    m = Machine(with_stick=False)
+    # same firmware settings as the installation, the stick still plugged in and not forced first: the boot menu
+    # entry the installer added must win over it
+    m = Machine(with_stick=True, keep_settings=True, stick_first=False)
     try:
+        check("boot C: the firmware starts the XlinOS boot menu entry, though the stick is still plugged in",
+              m.expect(r'BdsDxe: starting Boot[0-9A-F]{4} "XlinOS"', 300), repr(m.buf[-800:]))
         need("boot C: the installed disk starts the first-boot setup", m.expect(r"FIRST-BOOT SETUP", 900))
         for prompt, answer in ((r"SUR password: ", passwords["sur_pw"]), (r"SUR password again: ", passwords["sur_pw"]),
                                (r"Administrator name: ", "usbadmin"), (r"password: ", passwords["login_pw"]),

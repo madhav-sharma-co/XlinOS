@@ -1,0 +1,194 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Axion Co.
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""XlinOS installer, step 3: put "XlinOS" first in the computer's UEFI boot menu.
+
+  xlin-boot-entry --disk /dev/nvme0n1
+
+Writes one Boot#### variable for \\EFI\\XlinOS\\grubx64.efi on partition 1 of the disk and puts it first in BootOrder,
+through efivarfs (the variable formats are from the UEFI specification, section 3.1). Other systems' entries are
+never changed or removed; the only entries removed are older "XlinOS" ones whose partition no longer exists.
+If this fails the computer still starts XlinOS through the standard removable-disk path (EFI/BOOT/BOOTX64.EFI).
+Exit: 0 done, 2 error, 3 the computer was not started in UEFI mode.
+"""
+import argparse
+import fcntl
+import json
+import os
+import re
+import stat
+import struct
+import subprocess
+import sys
+import uuid
+
+EFIVARS = "/sys/firmware/efi/efivars"
+GLOBAL = "8be4df61-93ca-11d2-aa0d-00e098032b8c"
+LABEL = "XlinOS"
+LOADER = "\\EFI\\XlinOS\\grubx64.efi"
+ATTRIBUTES = struct.pack("<I", 0x7)  # non-volatile, boot service and runtime access
+ACTIVE = 1
+FS_IOC_GETFLAGS, FS_IOC_SETFLAGS, FS_IMMUTABLE_FL = 0x80086601, 0x40086602, 0x10
+
+
+class Error(Exception):
+    pass
+
+
+def load_option(part_number, start, size, guid):
+    """EFI_LOAD_OPTION: attributes, path length, description, then the device path HD(...)/File(...)/End."""
+    hd = struct.pack("<BBHIQQ16sBB", 4, 1, 42, part_number, start, size, uuid.UUID(guid).bytes_le, 2, 2)
+    name = (LOADER + "\0").encode("utf-16-le")
+    path = hd + struct.pack("<BBH", 4, 4, 4 + len(name)) + name + struct.pack("<BBH", 0x7F, 0xFF, 4)
+    return struct.pack("<IH", ACTIVE, len(path)) + (LABEL + "\0").encode("utf-16-le") + path
+
+
+def parse_option(data):
+    """(description, GPT partition GUID or None) of a load option; (None, None) if it cannot be read."""
+    try:
+        _, path_len = struct.unpack_from("<IH", data)
+        end = 6
+        while data[end:end + 2] != b"\0\0":
+            if end + 2 > len(data):
+                return None, None
+            end += 2
+        description = data[6:end].decode("utf-16-le")
+        path = data[end + 2:end + 2 + path_len]
+        guid, at = None, 0
+        while at + 4 <= len(path):
+            kind, sub, length = struct.unpack_from("<BBH", path, at)
+            if length < 4 or kind == 0x7F:
+                break
+            if kind == 4 and sub == 1 and length == 42 and path[at + 41] == 2:
+                guid = str(uuid.UUID(bytes_le=bytes(path[at + 24:at + 40])))
+            at += length
+        return description, guid
+    except (struct.error, UnicodeDecodeError, IndexError, ValueError):
+        return None, None
+
+
+class Store:
+    """The global-variable files of efivarfs. Each file is 4 attribute bytes followed by the value."""
+
+    def __init__(self, root):
+        self.root = root
+
+    def path(self, name):
+        return os.path.join(self.root, f"{name}-{GLOBAL}")
+
+    def read(self, name):
+        try:
+            with open(self.path(name), "rb") as f:
+                return f.read()[4:]
+        except FileNotFoundError:
+            return None
+
+    def boot_numbers(self):
+        rx = re.compile(r"^Boot([0-9A-F]{4})-" + GLOBAL + "$")
+        return sorted(int(m.group(1), 16) for m in map(rx.match, os.listdir(self.root)) if m)
+
+    def unprotect(self, name):
+        """efivarfs marks variables immutable; that has to be lifted before changing or removing one."""
+        try:
+            fd = os.open(self.path(name), os.O_RDONLY)
+        except FileNotFoundError:
+            return
+        try:
+            flags = struct.unpack("i", fcntl.ioctl(fd, FS_IOC_GETFLAGS, struct.pack("i", 0)))[0]
+            if flags & FS_IMMUTABLE_FL:
+                fcntl.ioctl(fd, FS_IOC_SETFLAGS, struct.pack("i", flags & ~FS_IMMUTABLE_FL))
+        except OSError:
+            pass  # a file system without these flags (tests)
+        finally:
+            os.close(fd)
+
+    def write(self, name, value):
+        self.unprotect(name)
+        data = ATTRIBUTES + value
+        fd = os.open(self.path(name), os.O_WRONLY | os.O_CREAT, 0o644)
+        try:
+            if os.write(fd, data) != len(data):  # efivarfs takes a variable in a single write
+                raise Error(f"short write of {name}")
+            try:
+                os.ftruncate(fd, len(data))
+            except OSError:
+                pass
+        finally:
+            os.close(fd)
+        if self.read(name) != value:
+            raise Error(f"{name} does not read back as written")
+
+    def delete(self, name):
+        self.unprotect(name)
+        os.remove(self.path(name))
+
+
+def run(cmd):
+    return subprocess.run(cmd, check=True, text=True, capture_output=True).stdout
+
+
+def first_partition(disk):
+    """(start sector, sector count, partition GUID) of partition 1, and the GUIDs of all partitions of the disk."""
+    table = json.loads(run(["sfdisk", "--json", disk]))["partitiontable"]
+    if table.get("label") != "gpt" or not table.get("partitions"):
+        raise Error(f"{disk} has no GPT partitions")
+    first = table["partitions"][0]
+    if first.get("type", "").upper() != "C12A7328-F81F-11D2-BA4B-00A0C93EC93B":
+        raise Error(f"partition 1 of {disk} is not an EFI system partition")
+    return (first["start"], first["size"], first["uuid"].lower()), {p["uuid"].lower() for p in table["partitions"]}
+
+
+def present_partitions():
+    return {line.strip().lower() for line in run(["lsblk", "-rno", "PARTUUID"]).splitlines() if line.strip()}
+
+
+def add_entry(store, disk):
+    (start, size, guid), here = first_partition(disk)
+    here |= present_partitions()
+    order_raw = store.read("BootOrder") or b""
+    order = [n for (n,) in struct.iter_unpack("<H", order_raw[:len(order_raw) // 2 * 2])]
+
+    number = None
+    for n in store.boot_numbers():
+        description, entry_guid = parse_option(store.read(f"Boot{n:04X}") or b"")
+        if description != LABEL or entry_guid is None:
+            continue
+        if entry_guid == guid and number is None:
+            number = n
+        elif entry_guid == guid or entry_guid not in here:
+            print(f"removing the old entry Boot{n:04X} ({LABEL}, its partition is gone)")
+            store.delete(f"Boot{n:04X}")
+            order = [o for o in order if o != n]
+    if number is None:
+        used = set(store.boot_numbers())
+        number = next(n for n in range(0x10000) if n not in used)
+
+    store.write(f"Boot{number:04X}", load_option(1, start, size, guid))
+    order = [number] + [o for o in order if o != number]
+    store.write("BootOrder", b"".join(struct.pack("<H", o) for o in order))
+    return number
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--disk", required=True)
+    ap.add_argument("--efivars", help="use this directory instead of the firmware's variables (tests)")
+    a = ap.parse_args()
+    root = a.efivars or EFIVARS
+    if not a.efivars and not stat.S_ISBLK(os.stat(a.disk).st_mode):
+        ap.error("the disk must be a block device")
+    if not os.path.isdir(root) or not os.listdir(root):
+        print("xlin-boot-entry: the computer was not started in UEFI mode, there is no boot menu to change",
+              file=sys.stderr)
+        return 3
+    try:
+        number = add_entry(Store(root), a.disk)
+    except (Error, OSError, KeyError, ValueError, StopIteration, subprocess.CalledProcessError) as e:
+        print(f"xlin-boot-entry: {e}", file=sys.stderr)
+        return 2
+    print(f"boot menu: Boot{number:04X} \"{LABEL}\" is now first")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
