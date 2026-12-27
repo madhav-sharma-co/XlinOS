@@ -5,7 +5,7 @@ SPDX-License-Identifier: CC-BY-4.0
 
 # Build and testing
 
-Status key: **Exists** (in `main`, runs in CI) or **Planned** (a requirement for a later stage).
+Status key: **Exists** means the implementation is present; **CI-tested** means the named workflow exercises it; **Not hardware-validated** means no physical-device result is recorded. A CI job may cover only part of a feature.
 
 ## 1. What builds today
 
@@ -16,18 +16,18 @@ Status key: **Exists** (in `main`, runs in CI) or **Planned** (a requirement for
 | Kernel package verification | `scripts/verify-kernel-package.sh DOWNLOAD_DIR OUT_DIR` against `kernel/xlin-pin.env` | CI (needs `zstd`) | Exists |
 | Live ISO (Arch userspace + Xlin kernel) | `scripts/build-live-iso.sh KERNEL_PKG_DIR OUT_DIR` as root inside an `archlinux` container with `arch-install-scripts squashfs-tools libisoburn mtools dosfstools zstd bc` | CI job `live-iso` (privileged Docker) | Exists |
 | UEFI boot self-test | `tests/boot-live-iso.sh ISO LOG` (QEMU + OVMF, passes only on `XLINOS-SELFTEST: DONE failures=0`) | CI | Exists |
-| Rust CLI | `cargo build --release -p xlin-cli` | CI (`Rust CLI` workflow) | Exists on the Stage 1 branch; Planned until merged |
-| Source-built base | scripted LFS-method build | CI | Planned (ADR-0001 X3) |
+| Rust workspace (`xlin-core`, `xlin-cli`, `xlin-privd`) | `cargo build --release --locked` | CI (`Rust CLI` workflow) | Exists; CI-tested |
+| Source-built base | scripted LFS 13.1-method build, X3a through X3c and X4 stages | CI (`base-x3a.yml`, `base-x3b3.yml`) | Exists; VM-tested stages vary; see `base/README.md` |
 
 ## 2. Test layers
 
 | Layer | What it proves | Tooling | Status |
 |---|---|---|---|
 | Static repository checks | required files exist; contract strings present | `tests/repository-selftest.sh` | Exists |
-| Documentation checks | relative links resolve; SPDX header present; Markdown lints | `tests/docs-check.sh` (Stage 0 adds it) | Added in this change |
-| Unit tests | `xlin-core` logic against fixture trees | `cargo test` | Exists on the Stage 1 branch |
-| Output golden tests | human and JSON output, colour on and off, JSON schema validation, exit codes | `cargo test` (integration tests) | Exists on the Stage 1 branch |
-| Integration (generic Linux) | the real `xlin` binary on a stock CI runner | GitHub Actions `ubuntu-24.04` | Exists on the Stage 1 branch |
+| Documentation checks | relative links resolve; SPDX header present; Markdown checks | `tests/docs-check.sh` | Exists |
+| Unit tests | `xlin-core` and CLI tests | `cargo test --workspace --locked` | Exists; CI-tested |
+| Output and CLI integration tests | human and JSON output, colour, schema validation and exit codes | `cargo test` and Rust workflow | Exists; CI-tested |
+| Integration (generic Linux) | the real `xlin` binary on a stock CI runner | GitHub Actions `ubuntu-24.04` | Exists; CI-tested |
 | Integration (XlinOS image) | `xlin` and SUS/SUR inside the booted ISO | `xlinos-selftest` | Exists (CI boot test, QEMU only) |
 | Boot tests | kernel + initramfs + systemd + userspace in a VM | QEMU + OVMF | Exists for the live ISO |
 | Hardware tests | drivers on the Dell Latitude 7390 | maintainer, `xlinos-hwreport` | Not done |
@@ -46,11 +46,11 @@ The ISO build needs root and an Arch container and is run by CI; do not run it o
 ## 4. CI rules
 
 - Workflows keep `permissions: contents: read` unless a step needs more, and the reason is written next to it.
-- Third-party actions are pinned by major version today; pin by commit SHA before the first release (**Planned**).
+- Third-party actions are currently referenced by major-version tags (for example, `actions/checkout@v4`). Pin each third-party action to a reviewed full commit SHA before producing a release; until then, the action tag is a mutable supply-chain input.
 - Artifacts keep short retention; images are never published automatically.
 - A failing gate is never loosened to get a green run; the cause is explained in the pull request.
 - The `Rust CLI` workflow (`.github/workflows/rust.yml`) runs `fmt`, `clippy -D warnings`, `cargo test` as an unprivileged user, a release build and the real binary on the runner, on pushes and pull requests. The "licence check" is currently a check that the dependency tree has **no external crates** (`cargo metadata`); a full licence-inventory check becomes necessary only when a third-party crate is added.
-- Stage 2 (this branch): `xlin` is built in the `Live ISO` workflow and installed in the image, and the boot self-test checks it. This is booted in QEMU + OVMF in CI only: it is not a physical-hardware test. The Xlin kernel pin is still the expiring CI artifact (see [MASTER-ARCHITECTURE.md](MASTER-ARCHITECTURE.md)); the `v1.0.0` release asset could not be fetched or SHA-256 verified from the Stage 1 session.
+- The `Live ISO` workflow builds `xlin` and `xpm` into the terminal-only test image and boots a self-test copy in QEMU + OVMF. The Xlin kernel is pinned to a published release package and verified by SHA-256. This is VM evidence only; it does not establish physical-hardware compatibility. The image's XPM configuration does not yet provide a production XlinOS repository or trusted project keyring.
 
 ## 5. Reproducibility
 
