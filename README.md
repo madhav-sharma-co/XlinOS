@@ -7,70 +7,80 @@ SPDX-License-Identifier: CC-BY-4.0
 
 **XlinOS is the operating system built around the Xlin kernel.** It is an Axion Co. project, developed alongside the [Xlin kernel](https://github.com/madhav-sharma-co/Xlin).
 
-The first engineering target is a reproducible **x86_64 UEFI virtual-machine image** that boots the Xlin kernel into a minimal, maintainable userspace. The initial milestone is a reliable serial-console system; a graphical desktop is a later milestone.
+XlinOS is under active development. The repository currently contains a terminal-only live test ISO, a Rust system-management CLI and privilege helper, a source-built userspace bring-up pipeline, and installer components. These are development milestones, not a production release.
 
-> **Development status: first live test image in progress.** `docs/LIVE-ISO.md` describes the terminal-only live ISO for the Dell Latitude 7390 test. It is CI-built from a pinned Xlin kernel, not validated on real hardware and not a release.
->
-> **Earlier status: architecture and repository bootstrap.** This repository is newly initialized. No XlinOS image, installer, desktop, or end-to-end boot integration is available yet. The Xlin kernel currently documents a successful QEMU + OVMF boot to a serial shell using its own minimal test initramfs. That is a kernel test, not an XlinOS boot.
+> **Current validation boundary:** the live ISO and source-built base are exercised in QEMU + OVMF by CI. The live ISO has a separate Dell Latitude 7390 test plan, but physical-hardware validation is not yet recorded. The source-built base and installer must not be described as generally hardware-supported or production-ready.
+
+## Current status
+
+| Area | Current state |
+|---|---|
+| Live test image | Terminal-only UEFI ISO using the pinned Xlin kernel and Arch userspace; built and self-tested in CI |
+| Rust tools | `xlin-core`, `xlin` CLI and `xlin-privd` are in the workspace; CI runs formatting, Clippy, tests and a release build |
+| Privilege model | SUS/SUR and PAM integration are implemented in the live-image path; keep the helper and account protections under security review |
+| Package management | `xpm` is built into the live test image from a pinned source revision; a production repository, trusted project keyring and install workflow are not complete |
+| Source-built base | LFS 13.1 systemd-method build scripts and CI stages exist; X3c produces a GPT/EFI disk image tested in QEMU; X4a/X4b are merged and X4c first-boot setup is in review |
+| Installer | Disk, system-install and recovery components exist with CI coverage; physical-disk and real-hardware validation remain outstanding |
+| Desktop | Not part of the current milestone |
+| Release readiness | Development/test artifacts only; no production-ready XlinOS release |
+
+For the authoritative stage-by-stage status and acceptance criteria, see the [roadmap](docs/ROADMAP.md), [master architecture](docs/MASTER-ARCHITECTURE.md), [live ISO notes](docs/LIVE-ISO.md), and [source-built base notes](base/README.md).
 
 ## Relationship to Xlin
 
-- **Xlin** owns the downstream kernel source pin, kernel configuration, patches, build and kernel-level boot validation.
-- **XlinOS** owns the operating-system integration: root filesystem, initramfs integration, system services, system configuration, image assembly, installation and OS-level testing.
+- **Xlin** owns the downstream kernel source pin, kernel configuration, patches, build and kernel-level validation.
+- **XlinOS** owns operating-system integration: userspace, initramfs integration, system services, system configuration, image assembly, installation and OS-level testing.
 - XlinOS consumes versioned Xlin kernel artifacts. It must not silently duplicate or fork kernel build logic.
 
 Kernel repository: [madhav-sharma-co/Xlin](https://github.com/madhav-sharma-co/Xlin)
 
 ## Initial platform
 
-| Area | Initial decision |
+| Area | Initial target |
 |---|---|
 | Architecture | x86_64 |
 | Firmware | UEFI, tested with OVMF |
 | First environment | QEMU virtual machine |
-| Kernel | Xlin kernel; exact supported version is tracked in the integration manifest |
-| First interface | Serial console |
-| Userspace | Minimal Linux userspace, selected and documented before image implementation |
-| Init | systemd is the proposed first target; integration is not yet implemented |
-| Desktop | Out of scope for the first boot milestone |
+| Kernel | Xlin, consumed as a pinned and checksum-verified release package |
+| First interface | Serial/terminal console |
+| Init | systemd |
+| Desktop | Deferred until the core operating-system milestones are complete |
 
-These are initial development targets, not claims of completed support. See the [master architecture](docs/MASTER-ARCHITECTURE.md), [Architecture](docs/ARCHITECTURE.md) and [Roadmap](docs/ROADMAP.md). Related: [CLI specification](docs/CLI-SPECIFICATION.md), [security architecture](docs/SECURITY-ARCHITECTURE.md), [package management](docs/PACKAGE-MANAGEMENT.md), [development guide](docs/DEVELOPMENT.md), [build and testing](docs/BUILD-AND-TESTING.md).
+These are development targets. Passing a VM test does not establish physical-hardware compatibility.
 
-## Project structure
+## Repository structure
 
 ```text
 XlinOS/
-├── crates/               # Rust: xlin-core library and the xlin CLI (read-only, not yet in the ISO)
-├── docs/                 # Architecture, decisions and development guides
-├── profiles/x86_64/      # Platform-specific OS profile
-├── packaging/            # OS package and image integration
-├── scripts/              # Reproducible build and developer tooling
-├── tests/                # Image and VM integration tests
-└── .github/workflows/    # Continuous integration
+├── .github/workflows/  # CI for Rust, live ISO, installer and source-built base
+├── base/               # LFS-method source-built userspace and image pipeline
+├── crates/             # Rust: xlin-core, xlin CLI and xlin-privd
+├── docs/               # Architecture, security, roadmap and development guides
+├── kernel/             # Pinned Xlin kernel integration metadata
+├── packaging/          # OS packaging integration
+├── pins/               # External source pins, including XPM
+├── profiles/           # x86_64 live-image profile
+├── scripts/            # Image, source and verification tooling
+└── tests/              # Repository, image, VM and installer tests
 ```
 
-Try the CLI (needs Rust): `cargo run --release -p xlin-cli` shows the manual; see [CLI specification](docs/CLI-SPECIFICATION.md).
+Try the CLI (requires the pinned Rust toolchain): `cargo run --release -p xlin-cli`. Running `xlin` without arguments displays its manual.
 
 ## Development principles
 
 1. **Kernel boundary:** kernel development belongs in Xlin; OS integration belongs here.
 2. **Reproducibility:** pin inputs, record versions and make image builds repeatable.
 3. **Traceability:** every shipped kernel must identify its exact Xlin release and upstream base.
-4. **Security:** minimize the base system, avoid running services unnecessarily and document trust boundaries.
-5. **Honest status:** distinguish design, implemented, tested and hardware-validated features.
-6. **Upstream respect:** preserve Linux kernel licensing, notices and attribution in the Xlin project and its distributed artifacts.
+4. **Security:** minimize the base system, avoid unnecessary services and document trust boundaries.
+5. **Honest status:** distinguish designed, implemented, CI-tested and hardware-validated features.
+6. **Upstream respect:** preserve Linux kernel licensing, notices and attribution in Xlin and distributed artifacts.
+7. **Safe installation:** destructive installer operations must validate their target and be tested against disposable virtual disks before hardware use.
 
 ## Roadmap
 
-1. Repository and architecture foundation.
-2. Define the Xlin kernel artifact contract and supported userspace.
-3. Build a minimal root filesystem and initramfs integration.
-4. Assemble a bootable UEFI disk image.
-5. Boot XlinOS in QEMU + OVMF and add repeatable smoke tests.
-6. Add package management, system configuration and installation.
-7. Evaluate graphics, desktop, networking and broader hardware support.
+The current work is focused on completing and validating the source-built base, first-boot account setup, package trust/repository infrastructure, and installer safety. Desktop, Store, Secure Boot and additional architectures are later work.
 
-See [ROADMAP.md](docs/ROADMAP.md) for exit criteria.
+See [ROADMAP.md](docs/ROADMAP.md) for milestone exit criteria and [BUILD-AND-TESTING.md](docs/BUILD-AND-TESTING.md) for what CI actually proves.
 
 ## Contributing
 
@@ -78,4 +88,4 @@ Start with [CONTRIBUTING.md](CONTRIBUTING.md). Architecture changes should be re
 
 ## Licensing
 
-Licensing for each component and distributed image must be documented before redistribution. XlinOS must preserve the licences and notices of Xlin, Linux and every userspace component it ships. See [LICENSING.md](docs/LICENSING.md).
+Licensing is component-specific. Preserve the licences and notices of Xlin, Linux and every userspace component distributed in an image. See [LICENSING.md](docs/LICENSING.md).
