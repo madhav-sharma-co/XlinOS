@@ -124,6 +124,13 @@ Commands follow the book. Changes are marked `XLINOS:` in the scripts. Current o
 * The partition and file system identifiers in `build-x3c.sh` are fixed constants for reproducibility. They are not secrets and must not be reused as a machine identity.
 * The test enables the in-image self-test by a flag file (`xlinos.selftest`) on the EFI partition, which GRUB turns into a kernel option; without it the image just boots.
 
+## X4f specifics (downloading over HTTPS)
+
+* `base/build-x4f.sh` installs the Mozilla root certificates (`certdata.txt` of NSS 3.135) as `/etc/ssl/certs/ca-certificates.crt`, also reachable as `/etc/ssl/cert.pem` (so OpenSSL and Python use it), and builds libpsl 0.23.3, nghttp2 1.70.0 and curl 8.21.0. Every source is pinned by SHA-256.
+* Third-party licences: certificate list MPL-2.0, libpsl and nghttp2 MIT, curl under the curl licence.
+* The CI test on the installed disk checks DHCP, a name lookup, an HTTPS download over HTTP/2 and the refusal of an untrusted certificate (QEMU user-mode network; wired only).
+* Limits: certificates change only when XlinOS is rebuilt (there is no updater yet); Mozilla's "distrust after" dates are not applied; libpsl has no run-time IDN conversion; no Wi-Fi.
+
 ## Licensing
 
 Scripts are tagged `GPL-3.0-or-later` like the other repository scripts. The commands are taken from the LFS book, whose instructions are published under the MIT licence. The packages that are built keep their own licences.

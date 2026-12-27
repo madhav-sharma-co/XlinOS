@@ -524,6 +524,9 @@ jobs:
       - name: Add the installer support, with mkfs.fat built from source (X4e)
         run: bash base/build-x4e.sh
 
+      - name: Add curl and the Mozilla root certificates, built from pinned sources (X4f)
+        run: bash base/build-x4f.sh
+
       - name: Pack the base for the installer
         run: |
           mkdir -p out8
