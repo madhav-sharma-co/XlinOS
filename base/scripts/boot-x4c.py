@@ -150,6 +150,7 @@ def launch():
         "-drive", "if=pflash,format=raw,file=" + vars_img,
         "-drive", "if=none,id=d0,file=%s,format=raw" % run_img, "-device", "virtio-blk-pci,drive=d0",
         "-netdev", "user,id=n0", "-device", "virtio-net-pci,netdev=n0", "-device", "virtio-rng-pci",
+        "-device", "qemu-xhci",  # a USB controller, so that lsusb has something to list
         "-serial", "unix:%s,server=on,wait=off" % sock_path,
     ])
 
@@ -290,6 +291,25 @@ def network_tests(con):
         server.shutdown()
 
 
+def tool_tests(con):
+    out = shell(con, "lspci; echo RC_$?", 60)
+    check("lspci lists the hardware with names",
+          out is not None and "Intel Corporation" in out and "Virtio" in out and "RC_0" in out, repr(out))
+    out = shell(con, "lsusb; echo RC_$?", 60)
+    check("lsusb lists the USB controller with names",
+          out is not None and "Linux Foundation" in out and "RC_0" in out, repr(out))
+    out = shell(con, "rm -rf /tmp/g && git init -q /tmp/g && git -C /tmp/g -c user.name=t -c user.email=t@localhost "
+                     "commit -q --allow-empty -m first-commit && git -C /tmp/g log --oneline; echo RC_$?", 90)
+    check("git makes a repository and a commit", out is not None and "first-commit" in out and "RC_0" in out, repr(out))
+    out = shell(con, "git ls-remote https://github.com/madhav-sharma-co/XlinOS HEAD; echo RC_$?", 180)
+    check("git reads a repository over HTTPS",
+          out is not None and re.search(r"[0-9a-f]{40}\s+HEAD", out) and "RC_0" in out, repr(out))
+    out = shell(con, "rm -f /tmp/k /tmp/k.pub && ssh -V && ssh-keygen -q -t ed25519 -N '' -f /tmp/k && "
+                     "ssh-keyscan -T 30 -t ed25519 github.com; echo RC_$?; rm -f /tmp/k /tmp/k.pub", 120)
+    check("ssh makes a key and talks to a server (github.com's host key)",
+          out is not None and "OpenSSH_" in out and "github.com ssh-ed25519 " in out and "RC_0" in out, repr(out))
+
+
 def main():
     name = "xa" + secrets.token_hex(3)
     SECRETS.update({
@@ -368,6 +388,7 @@ def main():
     check("boot 2: the shell shows the XlinOS prompt", con.seen(r"\w+@xlinos ~ ❯ "))
     if len(sys.argv) > 3:  # an installed disk; the X3c test image has no curl
         network_tests(con)
+        tool_tests(con)
     sur_reboot(con, proc, name, "boot 2")
     con.close()
     if len(sys.argv) > 3:
