@@ -139,6 +139,12 @@ Commands follow the book. Changes are marked `XLINOS:` in the scripts. Current o
 * Tested in CI with two simulated radios on the runner's kernel (WPA2 join, wrong password, who may manage), and on the installed disk that the service runs. **The Xlin kernel's Intel driver with a real card is untested.**
 * Limits: no TKIP (old WPA networks; the kernel lacks ARC4); no firmware for Qualcomm, Realtek, Broadcom or MediaTek cards or for Intel cards newer than AX200; no Bluetooth setup.
 
+## X4h specifics (everyday tools)
+
+* `base/build-x4h.sh` builds pciutils 3.15.0 (`lspci`, `setpci`), libusb 1.0.30, usbutils 019 (`lsusb`), the hwdata 0.411 name lists, git 2.55.0 (without its Rust parts) and the OpenSSH 10.5p1 client. All from Ubuntu's package archive, pinned by SHA-256.
+* **No SSH server.** `ssh`, `scp`, `sftp`, `ssh-keygen`, `ssh-agent`, `ssh-add` and `ssh-keyscan` are installed; `sshd` is not. Remote login is a separate decision.
+* Tested in CI on the installed disk: hardware listed with names, a git commit and a read over HTTPS, an SSH key and a server's host key. No SSH login was tested (there is no server).
+
 ## Licensing
 
 Scripts are tagged `GPL-3.0-or-later` like the other repository scripts. The commands are taken from the LFS book, whose instructions are published under the MIT licence. The packages that are built keep their own licences.
