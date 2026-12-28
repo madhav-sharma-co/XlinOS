@@ -64,7 +64,7 @@ run_in_chroot -euc 'cd /build/x4h/git
 run_in_chroot -euc 'cd /build/x4h/openssh
   ./configure --prefix=/usr --sysconfdir=/etc/ssh --libexecdir=/usr/lib/ssh --with-default-path=/usr/bin
   make
-  make DESTDIR=/build/x4h/ssh-root install-files
+  make DESTDIR=/build/x4h/ssh-root install-files install-sysconf
   cd /build/x4h/ssh-root
   install -d -m 755 /usr/bin /usr/lib/ssh /etc/ssh /usr/share/man/man1 /usr/share/man/man5
   for p in ssh scp sftp ssh-add ssh-agent ssh-keygen ssh-keyscan; do
