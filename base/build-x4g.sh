@@ -62,7 +62,7 @@ run_in_chroot -euc 'cd /build/x4g/iwd-3.10
   make
   make install
   systemctl enable iwd.service
-  iwctl --version'
+  /usr/lib/iwd/iwd --version'
 sudo install -Dm644 "$here/image/iwd-dbus.conf" "$LFS/usr/share/dbus-1/system.d/iwd-dbus.conf"
 sudo install -Dm644 "$here/image/25-wireless.network" "$LFS/etc/systemd/network/25-wireless.network"
 grep -q '^xlin-admin:' "$LFS/etc/group" || { echo "the xlin-admin group is missing" >&2; exit 1; }
