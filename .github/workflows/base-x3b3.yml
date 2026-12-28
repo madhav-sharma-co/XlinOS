@@ -538,7 +538,7 @@ jobs:
       - name: Test Wi-Fi with two simulated radios (the runner's kernel, XlinOS's dbus and iwd)
         shell: bash
         run: |
-          sudo apt-get install -y -q "linux-modules-extra-$(uname -r)" kmod
+          modinfo -F filename mac80211_hwsim  # part of the runner kernel's own modules package
           sudo python3 base/scripts/test-wifi.py out8/xlinos-base.tar.zst "$PWD/kernel-verified/pkg" "$PWD/wifi-work" | tee x5-wifi.txt
 
       - name: Install onto an empty disk (disk step, system step, recovery key)
