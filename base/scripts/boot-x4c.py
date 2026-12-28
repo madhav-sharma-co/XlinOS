@@ -273,6 +273,10 @@ def network_tests(con):
                      "-w 'HTTP=%{http_code} VERSION=%{http_version}\\n' https://github.com/; echo RC_$?", 420)
     check("curl downloads over HTTPS with the system's certificates, using HTTP/2",
           out is not None and "HTTP=200 VERSION=2" in out and "RC_0" in out, repr(out))
+    # Wi-Fi: no card in the VM, so only that the service runs and the administrator may talk to it
+    out = shell(con, "systemctl is-active iwd; iwctl device list; echo RC_$?", 60)
+    check("the Wi-Fi service runs and the administrator can ask it for devices",
+          out is not None and re.search(r"^active\r?$", out, re.M) and "Devices" in out and "RC_0" in out, repr(out))
     server = untrusted_server()
     try:
         url = "https://10.0.2.2:%d/" % server.server_address[1]

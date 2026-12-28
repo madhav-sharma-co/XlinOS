@@ -527,10 +527,19 @@ jobs:
       - name: Add curl and the Mozilla root certificates, built from pinned sources (X4f)
         run: bash base/build-x4f.sh
 
+      - name: Add Wi-Fi, with iwd built from source and Intel's firmware (X4g)
+        run: bash base/build-x4g.sh
+
       - name: Pack the base for the installer
         run: |
           mkdir -p out8
           OUT="$PWD/out8" bash base/build-x5-archive.sh
+
+      - name: Test Wi-Fi with two simulated radios (the runner's kernel, XlinOS's dbus and iwd)
+        shell: bash
+        run: |
+          sudo apt-get install -y -q "linux-modules-extra-$(uname -r)" kmod
+          sudo python3 base/scripts/test-wifi.py out8/xlinos-base.tar.zst "$PWD/kernel-verified/pkg" "$PWD/wifi-work" | tee x5-wifi.txt
 
       - name: Install onto an empty disk (disk step, system step, recovery key)
         run: |
@@ -585,6 +594,7 @@ jobs:
         run: |
           mkdir -p result
           cp -f x5-result/firstboot-serial.log x5-result/screen-serial.log x5-result/usb-serial.log result/ 2>/dev/null || true
+          { echo '### XlinOS Wi-Fi (simulated radios)'; grep -E '^XLINOS-WIFI:' x5-wifi.txt 2>/dev/null; } >>"$GITHUB_STEP_SUMMARY"
           { echo '### XlinOS installer USB stick'; grep -E '^XLINOS-USB:' x5-usb.txt 2>/dev/null; } >>"$GITHUB_STEP_SUMMARY"
           { echo '### XlinOS installed disk, screen and keyboard'; grep -E '^XLINOS-SCREEN:' x5-screen.txt 2>/dev/null; } >>"$GITHUB_STEP_SUMMARY"
           { echo '### XlinOS installed disk (installer steps 1 and 2)'; grep -E '^XLINOS-X4C:' x5-summary.txt 2>/dev/null; } >>"$GITHUB_STEP_SUMMARY"

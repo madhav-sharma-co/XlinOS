@@ -128,8 +128,16 @@ Commands follow the book. Changes are marked `XLINOS:` in the scripts. Current o
 
 * `base/build-x4f.sh` installs the Mozilla root certificates (`certdata.txt` of NSS 3.135) as `/etc/ssl/certs/ca-certificates.crt`, also reachable as `/etc/ssl/cert.pem` (so OpenSSL and Python use it), and builds libpsl 0.23.3, nghttp2 1.70.0 and curl 8.21.0. Every source is pinned by SHA-256.
 * Third-party licences: certificate list MPL-2.0, libpsl and nghttp2 MIT, curl under the curl licence.
-* The CI test on the installed disk checks DHCP, a name lookup, an HTTPS download over HTTP/2 and the refusal of an untrusted certificate (QEMU user-mode network; wired only).
-* Limits: certificates change only when XlinOS is rebuilt (there is no updater yet); Mozilla's "distrust after" dates are not applied; libpsl has no run-time IDN conversion; no Wi-Fi.
+* The CI test on the installed disk checks DHCP, a name lookup, an HTTPS download over HTTP/2 and the refusal of an untrusted certificate (QEMU user-mode network).
+* Limits: certificates change only when XlinOS is rebuilt (there is no updater yet); Mozilla's "distrust after" dates are not applied; libpsl has no run-time IDN conversion.
+
+## X4g specifics (Wi-Fi)
+
+* `base/build-x4g.sh` builds iwd 3.10 (with its bundled ell), installs Intel firmware for the 3168, 7265D, 8260, 8265, 9000/9260 and AX200 cards, and the wireless regulatory database (wireless-regdb 2026.02.04). All from Ubuntu's package archive, pinned by SHA-256. systemd-networkd gets the address; a cable is preferred over Wi-Fi.
+* **The Intel firmware is closed source.** It is redistributable in binary form under `LICENCE.iwlwifi_firmware`, installed with it. iwd is LGPL-2.1-or-later, wireless-regdb ISC.
+* Administrators (group `xlin-admin`) and root may manage Wi-Fi; other accounts may not. Join a network with `iwctl station wlan0 get-networks`, then `iwctl station wlan0 connect NAME`.
+* Tested in CI with two simulated radios on the runner's kernel (WPA2 join, wrong password, who may manage), and on the installed disk that the service runs. **The Xlin kernel's Intel driver with a real card is untested.**
+* Limits: no TKIP (old WPA networks; the kernel lacks ARC4); no firmware for Qualcomm, Realtek, Broadcom or MediaTek cards or for Intel cards newer than AX200; no Bluetooth setup.
 
 ## Licensing
 
