@@ -51,4 +51,4 @@ Everything above was tested in virtual machines only. Installing **erases the wh
 4. Start from the stick (on Dell: F12 at power-on, choose the USB stick under UEFI).
 5. Choose the disk, name the computer, write the recovery key on paper, remove the stick after power-off and start again.
 
-Limits: US keyboard layout only; no Wi-Fi (no firmware files); no desktop.
+Limits: US keyboard layout only; Wi-Fi works only with the Intel cards listed in `base/README.md` and is untested on real hardware; no desktop.
