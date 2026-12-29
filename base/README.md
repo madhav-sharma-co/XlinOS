@@ -149,6 +149,14 @@ Commands follow the book. Changes are marked `XLINOS:` in the scripts. Current o
 
 CI builds the base under `/opt`, where the runner's default access list overrode the umask, so earlier builds (up to 2026-12-29) contain thousands of files and directories that **every user could change**, `/etc` among them: any account could take over such a system. **Do not use a USB image built before this fix.** `base/build-x5-archive.sh` now removes that permission and fails if any remains, the workflows remove the access list, and the installed-disk test checks that nothing is writable by everyone.
 
+## X4i specifics (hardening)
+
+* `su` and `login` refuse the credential accounts (`sur`, `sus-NAME`) before asking for a password. Before this, any signed-in user could keep guessing those passwords through `su`, which has no limit, although `xlin` locks them after 3 or 5 wrong tries.
+* New home directories are private (0700).
+* The computer does not answer LLMNR or multicast DNS, ordinary users cannot read the kernel log, and a program can trace only its own child processes.
+* The build lists set-user-ID programs, file capabilities and files not owned by root (`base/scripts/security-audit.py`).
+* **Still open:** ordinary sign-in passwords have a delay after a wrong try but no lockout, the boot menu has no password, and there is no Secure Boot or disk encryption.
+
 ## Licensing
 
 Scripts are tagged `GPL-3.0-or-later` like the other repository scripts. The commands are taken from the LFS book, whose instructions are published under the MIT licence. The packages that are built keep their own licences.

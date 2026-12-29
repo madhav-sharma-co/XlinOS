@@ -560,6 +560,12 @@ jobs:
         run: |
           bash base/build-x4h.sh
 
+      - name: Harden sign-in, home folders and network answers (X4i)
+        run: bash base/build-x4i.sh
+
+      - name: List what carries extra rights in the base
+        run: sudo python3 -I base/scripts/security-audit.py "$LFS"
+
       - name: Pack the base for the installer
         run: |
           mkdir -p out8
