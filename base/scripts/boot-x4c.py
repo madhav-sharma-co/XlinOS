@@ -310,6 +310,43 @@ def tool_tests(con):
           out is not None and "OpenSSH_" in out and "github.com ssh-ed25519 " in out and "RC_0" in out, repr(out))
 
 
+def file_tests(con):
+    """`xlin file`: refused without a SUR session, works with one, never touches the account files."""
+    f = "/etc/xlin-edit-test.conf"
+    out = shell(con, "xlin file replace %s /etc/hostname; echo RC_$?" % f, 60)
+    check("without SUR a system file cannot be written", out is not None and "RC_3" in out and "SUR" in out, repr(out))
+    con.send("xlin sur login\n")
+    ok = con.expect(r"SUR password: ", 30)
+    con.send(SECRETS["sur_pw"] + "\n")
+    out = shell(con, "xlin sur status")
+    check("SUR login for the file commands", ok and out is not None and "SUR session: active" in out, repr(out))
+    out = shell(con, "echo one-line > /tmp/src && xlin file replace %s /tmp/src && cat %s; echo RC_$?" % (f, f), 90)
+    check("SUR creates a system file", out is not None and "Created" in out and "RC_0" in out
+          and "one-line" in out.split("Created")[-1], repr(out))
+    out = shell(con, "EDITOR='sed -i s/one/two/' xlin file edit %s && cat %s; stat -c %%U:%%a %s" % (f, f, f), 90)
+    check("SUR edits it with an editor run as the user; owner and permissions stay",
+          out is not None and "previous version" in out and "two-line" in out and "root:644" in out, repr(out))
+    out = shell(con, "EDITOR=true xlin file edit %s; echo RC_$?" % f, 60)
+    check("an unchanged edit writes nothing", out is not None and "No changes" in out and "RC_0" in out, repr(out))
+    out = shell(con, "EDITOR=true xlin file edit /etc/shadow; echo RC_$?", 60)
+    check("the account files are refused even to SUR", out is not None and "protected" in out and "RC_1" in out, repr(out))
+    # the default editor, on the screen: nano writes with Ctrl+O, Enter and leaves with Ctrl+X
+    con.send("clear; xlin file edit %s\n" % f)
+    ok = con.expect(r"GNU nano", 60)
+    time.sleep(3)
+    con.send("typed-in-nano ")
+    time.sleep(2)
+    con.send("\x0f")
+    time.sleep(2)
+    con.send("\r")
+    time.sleep(2)
+    con.send("\x18")
+    time.sleep(3)
+    out = shell(con, "cat %s; xlin sur logout" % f, 60)
+    check("the default editor is nano and its changes are saved",
+          ok and out is not None and "typed-in-nano two-line" in out, repr(out))
+
+
 def main():
     name = "xa" + secrets.token_hex(3)
     SECRETS.update({
@@ -389,6 +426,7 @@ def main():
     if len(sys.argv) > 3:  # an installed disk; the X3c test image has no curl
         network_tests(con)
         tool_tests(con)
+        file_tests(con)
     sur_reboot(con, proc, name, "boot 2")
     con.close()
     if len(sys.argv) > 3:

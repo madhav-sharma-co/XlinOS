@@ -21,6 +21,19 @@ const MAX_PASSWORD_BYTES: usize = 512;
 
 /// Sends `request` (with `password` for a login) to the helper and returns its answer.
 pub fn send(request: &Request, password: Option<Vec<u8>>) -> Result<Response, Error> {
+    exchange(request, password, None)
+}
+
+/// Sends a `file-write` request followed by the new content of the file.
+pub fn send_content(request: &Request, content: &[u8]) -> Result<Response, Error> {
+    exchange(request, None, Some(content))
+}
+
+fn exchange(
+    request: &Request,
+    password: Option<Vec<u8>>,
+    content: Option<&[u8]>,
+) -> Result<Response, Error> {
     let mut stream = UnixStream::connect(privilege::SOCKET_PATH).map_err(|e| match e.kind() {
         io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused => Error::Unsupported(
             "the privileged helper is not running on this system (xlin-privd.socket)".to_string(),
@@ -47,6 +60,9 @@ pub fn send(request: &Request, password: Option<Vec<u8>>) -> Result<Response, Er
             .and_then(|()| stream.write_all(b"\n"));
         password.fill(0);
         sent.map_err(io_error)?;
+    }
+    if let Some(content) = content {
+        stream.write_all(content).map_err(io_error)?;
     }
     stream
         .shutdown(std::net::Shutdown::Write)

@@ -9,6 +9,7 @@
 #![forbid(unsafe_code)]
 
 pub mod args;
+pub mod files;
 pub mod help;
 pub mod manual;
 pub mod privileged;
@@ -285,6 +286,17 @@ pub fn run(args: Vec<String>) -> i32 {
                 "operation",
             )
         }
+        Command::FileEdit(_) | Command::FileReplace(..) if !root.is_host() => fail(
+            &err_style,
+            &Error::Unsupported("file commands cannot be used with --root".to_string()),
+        ),
+        Command::FileEdit(path) => report(&opts, &err_style, files::edit(path), "file edit"),
+        Command::FileReplace(path, source) => report(
+            &opts,
+            &err_style,
+            files::replace(path, source),
+            "file replace",
+        ),
         Command::Doctor => {
             let report = doctor::run(&root);
             let code = show(

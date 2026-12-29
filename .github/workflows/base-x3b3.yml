@@ -530,7 +530,7 @@ jobs:
       - name: Add Wi-Fi, with iwd built from source and Intel's firmware (X4g)
         run: bash base/build-x4g.sh
 
-      - name: Add lspci, lsusb, git and the ssh client, built from pinned sources (X4h)
+      - name: Add lspci, lsusb, nano, git and the ssh client, built from pinned sources (X4h)
         run: bash base/build-x4h.sh
 
       - name: Pack the base for the installer

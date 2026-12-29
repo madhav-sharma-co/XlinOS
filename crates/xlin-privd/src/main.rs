@@ -12,12 +12,14 @@
 //! 3. for a login, checks the password with PAM (`xlin-sus` for a `sus-NAME` credential account,
 //!    `xlin-sur` for the `sur` credential account) and, if it is right, writes a root-owned session
 //!    file that expires after 15 minutes;
-//! 4. for an operation, requires a live session of the right level and runs the fixed program;
+//! 4. for an operation, requires a live session of the right level and runs the fixed program (or, for
+//!    `file-read` and `file-write`, reads or replaces one checked system file, see `files`);
 //! 5. logs what happened to the journal. A password is never logged.
 
 #![deny(unsafe_op_in_unsafe_fn)]
 
 mod ffi;
+mod files;
 mod ops;
 
 use std::fs;
@@ -26,8 +28,8 @@ use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::Path;
 use std::time::Duration;
 use xlin_core::privilege::{
-    self, Level, Op, Request, Response, ADMIN_GROUP, MAX_REQUEST_BYTES, SESSION_DIR,
-    SESSION_SECONDS,
+    self, Level, Op, Request, Response, ADMIN_GROUP, MAX_FILE_BYTES, MAX_REQUEST_BYTES,
+    SESSION_DIR, SESSION_SECONDS,
 };
 use xlin_core::{user, Root};
 
@@ -82,25 +84,40 @@ fn identify(uid: u32) -> Result<Caller, String> {
     })
 }
 
-/// Reads the request: two text lines and, for a login, a password line. Returns the password separately.
+/// Reads the request: two text lines and, for a login, a password line, or, for a `file-write`, the new content.
+/// The password or content is returned separately.
 fn read_request(stream: &mut impl Read) -> Result<(Request, Option<Vec<u8>>), String> {
+    let limit = MAX_REQUEST_BYTES + MAX_FILE_BYTES;
     let mut raw = Vec::new();
     stream
-        .take((MAX_REQUEST_BYTES + 1) as u64)
+        .take((limit + 1) as u64)
         .read_to_end(&mut raw)
         .map_err(|e| format!("cannot read the request: {e}"))?;
-    if raw.len() > MAX_REQUEST_BYTES {
+    let mut parts = raw.splitn(3, |b| *b == b'\n');
+    let protocol = parts.next().unwrap_or_default();
+    let command = parts.next().unwrap_or_default();
+    let rest = parts.next();
+    // Only a file-write may be longer than a short request.
+    let is_write = command.starts_with(b"OP file-write ");
+    let head = protocol.len() + command.len() + 2;
+    let too_large = if is_write {
+        head > MAX_REQUEST_BYTES || rest.map_or(0, <[u8]>::len) > MAX_FILE_BYTES
+    } else {
+        raw.len() > MAX_REQUEST_BYTES
+    };
+    if too_large {
         raw.fill(0);
         return Err("the request is too large".to_string());
     }
-    let mut lines = raw.split(|b| *b == b'\n');
-    let protocol = lines.next().unwrap_or_default();
-    let command = lines.next().unwrap_or_default();
-    let password = lines.next().map(<[u8]>::to_vec);
     let parsed = match (std::str::from_utf8(protocol), std::str::from_utf8(command)) {
         (Ok(p), Ok(c)) => Request::parse(p, c),
         _ => Err("the request is not text".to_string()),
     };
+    if is_write {
+        let content = rest.unwrap_or_default().to_vec();
+        return parsed.map(|request| (request, Some(content)));
+    }
+    let password = rest.map(|r| r.split(|b| *b == b'\n').next().unwrap_or_default().to_vec());
     // Everything after the password line is ignored; the password must not be copied anywhere else.
     raw.fill(0);
     let request = parsed?;
@@ -216,7 +233,7 @@ fn logout(caller: &Caller, level: Level) -> Response {
     }
 }
 
-fn operate(caller: &Caller, op: &Op) -> Response {
+fn operate(caller: &Caller, op: &Op, content: &[u8]) -> Response {
     let needed = op.required_level();
     let at = privilege::now();
     let root = Root::host();
@@ -235,7 +252,14 @@ fn operate(caller: &Caller, op: &Op) -> Response {
             needed.name()
         ));
     }
-    match ops::run(op) {
+    let done = match op {
+        Op::FileRead(path) => files::read(path.as_ref(), &files::Places::host()),
+        Op::FileWrite { path, base } => {
+            files::write(path.as_ref(), base, content, &files::Places::host())
+        }
+        _ => ops::run(op),
+    };
+    match done {
         Ok(text) => {
             log("operation", caller, &format!("op={op:?} result=ok"));
             Response::Ok(text)
@@ -265,11 +289,11 @@ fn run() -> Result<(), String> {
     let caller = identify(uid)?;
     let response = match read_request(&mut stream) {
         Err(why) => Response::Error(why),
-        Ok((request, password)) => match request {
-            Request::Login(level) => login(&caller, level, password.unwrap_or_default()),
+        Ok((request, data)) => match request {
+            Request::Login(level) => login(&caller, level, data.unwrap_or_default()),
             Request::Logout(level) => logout(&caller, level),
             Request::Status => status(&caller),
-            Request::Op(op) => operate(&caller, &op),
+            Request::Op(op) => operate(&caller, &op, &data.unwrap_or_default()),
         },
     };
     stream
@@ -322,6 +346,18 @@ mod tests {
         let mut big = b"XLIN-PRIV 1\nLOGIN sus\n".to_vec();
         big.extend(std::iter::repeat_n(b'a', MAX_REQUEST_BYTES));
         assert!(parse(&big).is_err());
+    }
+
+    #[test]
+    fn a_file_write_carries_its_content_unchanged_and_bounded() {
+        let head = b"XLIN-PRIV 1\nOP file-write /etc/hosts new\n";
+        for content in [&b""[..], b"a\nb\n\n", &[b'x'; 5000]] {
+            let (request, data) = parse(&[head, content].concat()).unwrap();
+            assert!(matches!(request, Request::Op(Op::FileWrite { .. })));
+            assert_eq!(data.as_deref(), Some(content));
+        }
+        assert!(parse(&[&head[..], &vec![b'x'; MAX_FILE_BYTES + 1]].concat()).is_err());
+        assert!(parse(b"XLIN-PRIV 1\nOP file-write /etc/shadow new\nx").is_err());
     }
 
     #[test]

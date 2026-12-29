@@ -141,9 +141,9 @@ Commands follow the book. Changes are marked `XLINOS:` in the scripts. Current o
 
 ## X4h specifics (everyday tools)
 
-* `base/build-x4h.sh` builds pciutils 3.15.0 (`lspci`, `setpci`), libusb 1.0.30, usbutils 019 (`lsusb`), the hwdata 0.411 name lists, git 2.55.0 (without its Rust parts) and the OpenSSH 10.5p1 client. All from Ubuntu's package archive, pinned by SHA-256.
+* `base/build-x4h.sh` builds pciutils 3.15.0 (`lspci`, `setpci`), libusb 1.0.30, usbutils 019 (`lsusb`), the hwdata 0.411 name lists, nano 9.2, git 2.55.0 (without its Rust parts) and the OpenSSH 10.5p1 client. All from Ubuntu's package archive, pinned by SHA-256.
 * **No SSH server.** `ssh`, `scp`, `sftp`, `ssh-keygen`, `ssh-agent`, `ssh-add` and `ssh-keyscan` are installed; `sshd` is not. Remote login is a separate decision.
-* Tested in CI on the installed disk: hardware listed with names, a git commit and a read over HTTPS, an SSH key and a server's host key. No SSH login was tested (there is no server).
+* Tested in CI on the installed disk: `xlin file` with `sur` (including editing in nano), hardware listed with names, a git commit and a read over HTTPS, an SSH key and a server's host key. No SSH login was tested (there is no server).
 
 ## Licensing
 

@@ -29,6 +29,29 @@ pub const SESSION_SECONDS: u64 = 15 * 60;
 pub const PROTOCOL: &str = "XLIN-PRIV 1";
 /// A request is never larger than this, so a hostile client cannot make the helper read forever.
 pub const MAX_REQUEST_BYTES: usize = 1024;
+/// The largest file `xlin file edit` reads or writes. Its content follows the request of a `file-write`.
+pub const MAX_FILE_BYTES: usize = 256 * 1024;
+/// The directories whose files SUR may edit with `xlin file`.
+pub const EDITABLE_DIRS: [&str; 3] = ["/etc/", "/boot/", "/usr/local/"];
+/// Files that decide who the accounts are and how SUS and SUR are checked. `xlin file` refuses them: editing them
+/// by hand would get around the rules for `sur` and the last administrator. The account commands change accounts.
+/// (This guards against mistakes; SUR is root and could get around it.)
+const PROTECTED_FILES: [&str; 14] = [
+    "/etc/passwd",
+    "/etc/passwd-",
+    "/etc/shadow",
+    "/etc/shadow-",
+    "/etc/group",
+    "/etc/group-",
+    "/etc/gshadow",
+    "/etc/gshadow-",
+    "/etc/subuid",
+    "/etc/subuid-",
+    "/etc/subgid",
+    "/etc/subgid-",
+    "/etc/pam.d/xlin-sus",
+    "/etc/pam.d/xlin-sur",
+];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Level {
@@ -126,6 +149,51 @@ pub fn valid_hostname(name: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
 
+/// Checks that `path` names a system file that `xlin file` may touch. The path must be absolute and plain
+/// (no `.`, `..`, empty parts or unusual characters), so that the same file cannot be spelled a second way.
+pub fn check_system_path(path: &str) -> Result<(), String> {
+    let plain = path.len() <= 512
+        && path.strip_prefix('/').is_some_and(|rest| {
+            rest.split('/').all(|part| {
+                !matches!(part, "" | "." | "..")
+                    && part.bytes().all(|b| {
+                        b.is_ascii_alphanumeric()
+                            || matches!(b, b'_' | b'.' | b'@' | b'+' | b':' | b',' | b'=' | b'-')
+                    })
+            })
+        });
+    if !plain {
+        return Err(format!("'{path}' is not a plain absolute file name"));
+    }
+    if !EDITABLE_DIRS.iter().any(|d| path.starts_with(d)) {
+        return Err(format!(
+            "only files under /etc, /boot and /usr/local can be edited this way, not {path}"
+        ));
+    }
+    if PROTECTED_FILES.contains(&path) {
+        return Err(format!(
+            "{path} is protected. Accounts are changed with 'xlin user'; SUS and SUR rules cannot be edited"
+        ));
+    }
+    Ok(())
+}
+
+/// A short fingerprint of a file's content (FNV-1a), used to notice that a file changed while it was being edited.
+/// It guards against accidents, not against an attacker.
+pub fn content_tag(content: &[u8]) -> String {
+    let hash = content.iter().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
+        (h ^ u64::from(*b)).wrapping_mul(0x0100_0000_01b3)
+    });
+    format!("{hash:016x}")
+}
+
+/// The tag meaning "the file did not exist".
+pub const NEW_FILE_TAG: &str = "new";
+
+fn valid_tag(tag: &str) -> bool {
+    tag == NEW_FILE_TAG || (tag.len() == 16 && tag.bytes().all(|b| b.is_ascii_hexdigit()))
+}
+
 // ---------------------------------------------------------------- operations
 
 /// The privileged operations. The helper runs fixed programs with checked arguments, never a shell.
@@ -141,13 +209,23 @@ pub enum Op {
     UserDelete(String),
     SystemReboot,
     SystemShutdown,
+    FileRead(String),
+    /// Replaces a file. `base` is the tag of the content it replaces; the new content follows the request.
+    FileWrite {
+        path: String,
+        base: String,
+    },
 }
 
 impl Op {
     /// The lowest level that may do this (decision S8: SUS has a short list, everything else is SUR).
     pub fn required_level(&self) -> Level {
         match self {
-            Op::UserDelete(_) | Op::SystemReboot | Op::SystemShutdown => Level::Sur,
+            Op::UserDelete(_)
+            | Op::SystemReboot
+            | Op::SystemShutdown
+            | Op::FileRead(_)
+            | Op::FileWrite { .. } => Level::Sur,
             _ => Level::Sus,
         }
     }
@@ -164,6 +242,8 @@ impl Op {
             Op::UserDelete(_) => "user-delete",
             Op::SystemReboot => "system-reboot",
             Op::SystemShutdown => "system-shutdown",
+            Op::FileRead(_) => "file-read",
+            Op::FileWrite { .. } => "file-write",
         }
     }
 
@@ -178,7 +258,20 @@ impl Op {
             | Op::UserDelete(a) => Some(a),
             Op::LogShow(a) => a.as_deref(),
             Op::SystemReboot | Op::SystemShutdown => None,
+            Op::FileRead(path) | Op::FileWrite { path, .. } => Some(path),
         }
+    }
+
+    /// Builds a `file-write` operation from its two checked arguments.
+    pub fn file_write(path: &str, base: &str) -> Result<Op, String> {
+        check_system_path(path)?;
+        if !valid_tag(base) {
+            return Err("file-write needs the tag of the old content".to_string());
+        }
+        Ok(Op::FileWrite {
+            path: path.to_string(),
+            base: base.to_string(),
+        })
     }
 
     /// Checks the argument and builds the operation. Used by the client and again by the helper.
@@ -237,6 +330,11 @@ impl Op {
                 }
                 Ok(Op::SystemShutdown)
             }
+            "file-read" => {
+                let path = need("a file name")?;
+                check_system_path(&path)?;
+                Ok(Op::FileRead(path))
+            }
             other => Err(format!("unknown operation '{other}'")),
         }
     }
@@ -260,6 +358,7 @@ impl Request {
             Request::Login(l) => format!("LOGIN {}", l.name()),
             Request::Logout(l) => format!("LOGOUT {}", l.name()),
             Request::Status => "STATUS".to_string(),
+            Request::Op(Op::FileWrite { path, base }) => format!("OP file-write {path} {base}"),
             Request::Op(op) => match op.argument() {
                 Some(a) => format!("OP {} {a}", op.word()),
                 None => format!("OP {}", op.word()),
@@ -283,6 +382,7 @@ impl Request {
                 .ok_or_else(|| "unknown level".to_string()),
             ["STATUS"] => Ok(Request::Status),
             ["OP", word] => Op::parse(word, None).map(Request::Op),
+            ["OP", "file-write", path, base] => Op::file_write(path, base).map(Request::Op),
             ["OP", word, argument] => Op::parse(word, Some(argument)).map(Request::Op),
             _ => Err("malformed request".to_string()),
         }
@@ -435,6 +535,9 @@ mod tests {
             Op::UserDelete("alice".into()),
             Op::SystemReboot,
             Op::SystemShutdown,
+            Op::FileRead("/etc/hosts".into()),
+            Op::file_write("/etc/hosts", NEW_FILE_TAG).unwrap(),
+            Op::file_write("/etc/hosts", &content_tag(b"x")).unwrap(),
         ];
         for op in ops {
             let request = Request::Op(op);
@@ -474,6 +577,48 @@ mod tests {
         for (protocol, command) in bad {
             assert!(Request::parse(protocol, command).is_err(), "{command:?}");
         }
+    }
+
+    #[test]
+    fn only_plain_names_of_unprotected_system_files_can_be_edited() {
+        for good in [
+            "/etc/hosts",
+            "/etc/systemd/network/10-a.network",
+            "/boot/x",
+            "/usr/local/bin/a+b",
+        ] {
+            assert!(check_system_path(good).is_ok(), "{good}");
+        }
+        for bad in [
+            "hosts",
+            "/etc",
+            "/etc/",
+            "/etc//hosts",
+            "//etc/hosts",
+            "/etc/./hosts",
+            "/etc/../root/x",
+            "/etc/a b",
+            "/etc/a\n",
+            "/usr/bin/xlin",
+            "/var/lib/x",
+            "/run/xlin/sessions/1000.sur",
+            "/etc/passwd",
+            "/etc/shadow",
+            "/etc/group",
+            "/etc/gshadow-",
+            "/etc/pam.d/xlin-sur",
+        ] {
+            assert!(check_system_path(bad).is_err(), "{bad:?}");
+        }
+        assert!(Op::parse("file-read", Some("/etc/shadow")).is_err());
+        assert!(Op::file_write("/etc/passwd", NEW_FILE_TAG).is_err());
+        assert!(Op::file_write("/etc/hosts", "zz").is_err());
+        assert_eq!(
+            Op::FileRead("/etc/hosts".into()).required_level(),
+            Level::Sur
+        );
+        assert_eq!(content_tag(b""), "cbf29ce484222325");
+        assert_eq!(content_tag(b"a"), "af63dc4c8601ec8c");
     }
 
     #[test]

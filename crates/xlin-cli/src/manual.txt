@@ -389,6 +389,22 @@ xlin system shutdown
 
     $ xlin system shutdown
 
+xlin file edit FILE
+    Opens a system file in your editor (nano, or the one named in $EDITOR)
+    and saves your changes. Needs a SUR session. The editor runs as you, on a
+    private copy; only the finished text is saved as SUR. It works for text
+    files under /etc, /boot and /usr/local. The version before your change is
+    kept in /var/lib/xlin/backups. The account files (such as /etc/passwd) are
+    refused: change accounts with the xlin user commands above.
+
+    $ xlin file edit /etc/hosts
+
+xlin file replace FILE SOURCE
+    Replaces a system file with the content of SOURCE, with the same rules.
+    Needs a SUR session. Use it if your session ended while you were editing.
+
+    $ xlin file replace /etc/hosts my-hosts
+
 Exit codes
     Programs and scripts can check how a command ended:
 

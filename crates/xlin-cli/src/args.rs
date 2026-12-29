@@ -59,6 +59,10 @@ pub enum Command {
     Prompt,
     /// A privileged operation, done by the helper.
     Privileged(Op),
+    /// `xlin file edit FILE`.
+    FileEdit(String),
+    /// `xlin file replace FILE SOURCE`.
+    FileReplace(String, String),
     ProcessList,
     SecurityStatus,
     Doctor,
@@ -278,6 +282,21 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<(Options, Command
             no_extra("system shutdown")?;
             Command::Privileged(Op::SystemShutdown)
         }
+        ("file", Some("edit")) => match extra {
+            1 => Command::FileEdit(words[2].clone()),
+            _ => return Err(message("'xlin file edit' needs exactly one file")),
+        },
+        ("file", Some("replace")) => match extra {
+            2 => Command::FileReplace(words[2].clone(), words[3].clone()),
+            _ => return Err(message(
+                "'xlin file replace' needs the file to replace and the file with the new content",
+            )),
+        },
+        ("file", _) => {
+            return Err(message(
+                "the file commands are: xlin file edit FILE, xlin file replace FILE SOURCE",
+            ))
+        }
         ("doctor", None) => Command::Doctor,
         ("doctor", Some(_)) => return Err(message("'xlin doctor' takes no arguments")),
         ("system", Some("info")) => {
@@ -459,6 +478,27 @@ mod tests {
                 matches!(p(bad), Err(UsageError::Message(_))),
                 "{bad} should be a usage error"
             );
+        }
+    }
+
+    #[test]
+    fn file_commands() {
+        assert_eq!(
+            cmd("file edit /etc/hosts"),
+            Command::FileEdit("/etc/hosts".into())
+        );
+        assert_eq!(
+            cmd("file replace /etc/hosts new-hosts"),
+            Command::FileReplace("/etc/hosts".into(), "new-hosts".into())
+        );
+        for bad in [
+            "file",
+            "file edit",
+            "file edit a b",
+            "file replace a",
+            "file show a",
+        ] {
+            assert!(matches!(p(bad), Err(UsageError::Message(_))), "{bad}");
         }
     }
 
