@@ -85,6 +85,11 @@ pub fn plan(op: &Op) -> Plan {
             tool: "systemctl",
             args: owned(&["poweroff"]),
         },
+        // No program: the helper reads and writes these itself (see `files`). `run` never gets here with them.
+        Op::FileRead(_) | Op::FileWrite { .. } => Plan {
+            tool: "",
+            args: Vec::new(),
+        },
     }
 }
 

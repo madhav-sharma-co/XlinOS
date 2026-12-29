@@ -42,6 +42,9 @@ jobs:
       - name: Prepare the target directory
         run: |
           sudo mkdir -p "$LFS"
+          # /opt on the runner has a default access list that overrides the umask (all files writable by everyone)
+          getfacl -p /opt | grep '^default' || echo "no default access list on /opt"
+          sudo setfacl -b -k "$LFS"; sudo chmod 755 "$LFS"
           sudo chown "$(id -u):$(id -g)" "$LFS"
           df -h "$LFS"; nproc
 

@@ -13,7 +13,7 @@ pub struct CommandDoc {
     pub summary: &'static str,
 }
 
-pub const COMMANDS: [CommandDoc; 20] = [
+pub const COMMANDS: [CommandDoc; 22] = [
     CommandDoc {
         name: "system info",
         usage: "xlin system info",
@@ -100,6 +100,16 @@ pub const COMMANDS: [CommandDoc; 20] = [
         summary: "turn the computer off (needs SUR)",
     },
     CommandDoc {
+        name: "file edit",
+        usage: "xlin file edit FILE",
+        summary: "edit a system file in your editor (needs SUR)",
+    },
+    CommandDoc {
+        name: "file replace",
+        usage: "xlin file replace FILE SOURCE",
+        summary: "replace a system file with another file (needs SUR)",
+    },
+    CommandDoc {
         name: "doctor",
         usage: "xlin doctor",
         summary: "check the system and explain any problem",
@@ -116,8 +126,9 @@ pub const COMMANDS: [CommandDoc; 20] = [
     },
 ];
 
-pub const AREAS: [&str; 10] = [
-    "system", "hardware", "user", "service", "process", "security", "sus", "sur", "log", "hostname",
+pub const AREAS: [&str; 11] = [
+    "system", "hardware", "user", "service", "process", "security", "sus", "sur", "log",
+    "hostname", "file",
 ];
 
 /// Does the command named `name` (for example `sus|sur login`) answer to `area` and `verb`?

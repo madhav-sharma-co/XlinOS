@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Axion Co.
 # SPDX-License-Identifier: GPL-3.0-or-later
 # XlinOS base, step X4h: everyday tools. Builds lspci and setpci (pciutils), lsusb (usbutils, with libusb), the PCI
-# and USB name lists (hwdata), git and the OpenSSH CLIENT in the chroot. The SSH server is deliberately not installed:
+# and USB name lists (hwdata), the nano editor, git and the OpenSSH CLIENT in the chroot. The SSH server is deliberately not installed:
 # letting others log in over the network is a separate decision. Run on top of the X4g result:
 #   LFS=/dir/with/the/X4g/result  base/build-x4h.sh        (normal user with sudo)
 # The sources are the unchanged upstream archives from Ubuntu's package archive, downloaded over HTTPS and checked
@@ -29,6 +29,7 @@ get hwdata 0b0508d1f17014aeb216f1cab9216f1377fd7c211ac94e0498c234e1e4a468d5 h/hw
 get pciutils a42e6e3f76fb6b1f6ac2e08cdd151f6bf78bc4f6312c591f4b6ec197582ede3a p/pciutils/pciutils_3.15.0.orig.tar.gz
 get libusb fea36f34f9156400209595e300840767ab1a385ede1dc7ee893015aea9c6dbaf libu/libusb-1.0/libusb-1.0_1.0.30.orig.tar.bz2
 get usbutils 659f40c440e31ba865c52c818a33d3ba6a97349e3353f8b1985179cb2aa71ec5 u/usbutils/usbutils_019.orig.tar.xz
+get nano 05ecb99247b782e8a5b3a25ed4101dd034b0236902f7449bc9795b717642f7e9 n/nano/nano_9.2.orig.tar.xz
 get git 457fdb04dc8728e007d4688695e6912e6f680727920f2a40bf11eacc17505357 g/git/git_2.55.0.orig.tar.xz
 get openssh 9643e644c20dfef1271eaccc488ae4cebc9b5352b800c30771233880d985c74c o/openssh/openssh_10.5p1.orig.tar.xz
 
@@ -52,6 +53,10 @@ run_in_chroot -euc 'cd /build/x4h/usbutils
   ninja -C build
   ninja -C build install
   systemd-hwdb update --usr'
+run_in_chroot -euc 'cd /build/x4h/nano
+  ./configure --prefix=/usr --sysconfdir=/etc --enable-utf8 --docdir=/usr/share/doc/nano
+  make
+  make install'
 # no Rust compiler in the base; symlinks instead of many hard links
 # shellcheck disable=SC2016  # variables are for the shell in the chroot
 run_in_chroot -euc 'cd /build/x4h/git
@@ -77,6 +82,7 @@ run_in_chroot -euc 'cd /build/x4h/openssh
   install -Dm644 ../openssh/LICENCE /usr/share/doc/openssh/LICENCE'
 run_in_chroot -euc 'lspci --version
   lsusb --version
+  nano --version
   git --version
   ssh -V
   ! command -v sshd'
