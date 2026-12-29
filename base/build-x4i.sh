@@ -5,7 +5,7 @@
 #   LFS=/dir/with/the/X4h/result  base/build-x4i.sh        (normal user with sudo)
 #  * su and login refuse the credential accounts (sur, sus-NAME) before asking for a password. Their passwords are
 #    only checked by xlin-privd, which locks them after 3 or 5 wrong tries; through su there was no such limit.
-#  * new home directories are private (0700)
+#  * new home directories are private (0700), and /etc/shells lists the shells
 #  * the computer does not answer LLMNR or multicast DNS, and ordinary users cannot read the kernel log
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
@@ -26,6 +26,10 @@ done
 
 sudo sed -i -E '/^#? *HOME_MODE/d' "$LFS/etc/login.defs"
 echo 'HOME_MODE 0700' | sudo tee -a "$LFS/etc/login.defs" >/dev/null
+
+# the list of login shells was only written into the X3b-3 test image; without it bash is not a known shell
+printf '%s\n' /bin/sh /bin/bash | sudo tee "$LFS/etc/shells" >/dev/null
+sudo chmod 644 "$LFS/etc/shells"
 
 sudo install -Dm644 "$here/image/60-xlinos-hardening.conf" "$LFS/etc/sysctl.d/60-xlinos-hardening.conf"
 sudo install -Dm644 "$here/image/resolved-xlinos.conf" "$LFS/etc/systemd/resolved.conf.d/xlinos.conf"
