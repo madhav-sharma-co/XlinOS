@@ -501,6 +501,7 @@ jobs:
         run: |
           sudo mkdir -p "$LFS"
           zstd -dc out7/xlinos-x4a-rootfs.tar.zst | sudo tar -x -p --numeric-owner -C "$LFS"
+          sudo bash -c 'L=$1; echo "PERMS $2: top=$(stat -c %u:%g:%a "$L") etc=$(stat -c %a "$L/etc") open-dirs=$(find "$L" -xdev -type d -perm -0002 ! -perm -1000 | wc -l) open-files=$(find "$L" -xdev -type f -perm -0002 | wc -l) not-root=$(find "$L" -xdev ! -uid 0 -not -path "$L/sources*" -not -path "$L/build*" | wc -l)"' _ "$LFS" after-unpack
           sudo chown "$(id -u):$(id -g)" "$LFS"
           df -h "$LFS"
 
@@ -515,23 +516,36 @@ jobs:
         run: |
           chmod +x x4b-bin/xlin x4b-bin/xlin-privd
           BIN_DIR="$PWD/x4b-bin" bash base/build-x4b.sh
+          sudo bash -c 'L=$1; echo "PERMS $2: top=$(stat -c %u:%g:%a "$L") etc=$(stat -c %a "$L/etc") open-dirs=$(find "$L" -xdev -type d -perm -0002 ! -perm -1000 | wc -l) open-files=$(find "$L" -xdev -type f -perm -0002 | wc -l) not-root=$(find "$L" -xdev ! -uid 0 -not -path "$L/sources*" -not -path "$L/build*" | wc -l)"' _ "$LFS" after-x4b
       - name: Install the first-boot gate (X4c)
-        run: bash base/build-x4c.sh
+        run: |
+          bash base/build-x4c.sh
+          sudo bash -c 'L=$1; echo "PERMS $2: top=$(stat -c %u:%g:%a "$L") etc=$(stat -c %a "$L/etc") open-dirs=$(find "$L" -xdev -type d -perm -0002 ! -perm -1000 | wc -l) open-files=$(find "$L" -xdev -type f -perm -0002 | wc -l) not-root=$(find "$L" -xdev ! -uid 0 -not -path "$L/sources*" -not -path "$L/build*" | wc -l)"' _ "$LFS" after-x4c
 
       - name: Add the recovery key support (X4d)
-        run: bash base/build-x4d.sh
+        run: |
+          bash base/build-x4d.sh
+          sudo bash -c 'L=$1; echo "PERMS $2: top=$(stat -c %u:%g:%a "$L") etc=$(stat -c %a "$L/etc") open-dirs=$(find "$L" -xdev -type d -perm -0002 ! -perm -1000 | wc -l) open-files=$(find "$L" -xdev -type f -perm -0002 | wc -l) not-root=$(find "$L" -xdev ! -uid 0 -not -path "$L/sources*" -not -path "$L/build*" | wc -l)"' _ "$LFS" after-x4d
 
       - name: Add the installer support, with mkfs.fat built from source (X4e)
-        run: bash base/build-x4e.sh
+        run: |
+          bash base/build-x4e.sh
+          sudo bash -c 'L=$1; echo "PERMS $2: top=$(stat -c %u:%g:%a "$L") etc=$(stat -c %a "$L/etc") open-dirs=$(find "$L" -xdev -type d -perm -0002 ! -perm -1000 | wc -l) open-files=$(find "$L" -xdev -type f -perm -0002 | wc -l) not-root=$(find "$L" -xdev ! -uid 0 -not -path "$L/sources*" -not -path "$L/build*" | wc -l)"' _ "$LFS" after-x4e
 
       - name: Add curl and the Mozilla root certificates, built from pinned sources (X4f)
-        run: bash base/build-x4f.sh
+        run: |
+          bash base/build-x4f.sh
+          sudo bash -c 'L=$1; echo "PERMS $2: top=$(stat -c %u:%g:%a "$L") etc=$(stat -c %a "$L/etc") open-dirs=$(find "$L" -xdev -type d -perm -0002 ! -perm -1000 | wc -l) open-files=$(find "$L" -xdev -type f -perm -0002 | wc -l) not-root=$(find "$L" -xdev ! -uid 0 -not -path "$L/sources*" -not -path "$L/build*" | wc -l)"' _ "$LFS" after-x4f
 
       - name: Add Wi-Fi, with iwd built from source and Intel's firmware (X4g)
-        run: bash base/build-x4g.sh
+        run: |
+          bash base/build-x4g.sh
+          sudo bash -c 'L=$1; echo "PERMS $2: top=$(stat -c %u:%g:%a "$L") etc=$(stat -c %a "$L/etc") open-dirs=$(find "$L" -xdev -type d -perm -0002 ! -perm -1000 | wc -l) open-files=$(find "$L" -xdev -type f -perm -0002 | wc -l) not-root=$(find "$L" -xdev ! -uid 0 -not -path "$L/sources*" -not -path "$L/build*" | wc -l)"' _ "$LFS" after-x4g
 
       - name: Add lspci, lsusb, nano, git and the ssh client, built from pinned sources (X4h)
-        run: bash base/build-x4h.sh
+        run: |
+          bash base/build-x4h.sh
+          sudo bash -c 'L=$1; echo "PERMS $2: top=$(stat -c %u:%g:%a "$L") etc=$(stat -c %a "$L/etc") open-dirs=$(find "$L" -xdev -type d -perm -0002 ! -perm -1000 | wc -l) open-files=$(find "$L" -xdev -type f -perm -0002 | wc -l) not-root=$(find "$L" -xdev ! -uid 0 -not -path "$L/sources*" -not -path "$L/build*" | wc -l)"' _ "$LFS" after-x4h
 
       - name: Pack the base for the installer
         run: |
