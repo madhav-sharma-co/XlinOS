@@ -312,6 +312,10 @@ def tool_tests(con):
 
 def file_tests(con):
     """`xlin file`: refused without a SUR session, works with one, never touches the account files."""
+    out = shell(con, "stat -c %u:%a:%n / /etc /usr /usr/bin /usr/lib /var /boot", 60)
+    lines = [l for l in (out or "").split() if ":/" in l]
+    check("system directories belong to root and only root can change them",
+          len(lines) == 7 and all(l.startswith("0:755:") for l in lines), repr(out))
     f = "/etc/xlin-edit-test.conf"
     out = shell(con, "xlin file replace %s /etc/hostname; echo RC_$?" % f, 60)
     check("without SUR a system file cannot be written", out is not None and "RC_3" in out and "SUR" in out, repr(out))

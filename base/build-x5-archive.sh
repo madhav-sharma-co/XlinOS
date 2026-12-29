@@ -10,6 +10,16 @@ set -euo pipefail
 grep -q '^x4d=complete' "$LFS/.xlinos-x3b/BUILD-INFO" 2>/dev/null || { echo "X4d result not found in $LFS" >&2; exit 1; }
 for m in proc sys dev run; do ! mountpoint -q "$LFS/$m" || { echo "$LFS/$m is mounted" >&2; exit 1; }; done
 mkdir -p "$OUT"; OUT=$(realpath "$OUT")
+# The archive carries owners and permissions into the installed system. "/" of the build tree belongs to whoever
+# unpacked the previous step, so without this the installed "/" would belong to an ordinary account number.
+echo "directories not owned by root, or writable by group or others, before the fix:"
+sudo find "$LFS" -xdev \( -path "$LFS/sources" -o -path "$LFS/build" -o -path "$LFS/xlinos-base" \) -prune -o \
+  -type d \( ! -uid 0 -o -perm /022 \) -printf '  %U:%G %m /%P\n'
+sudo chown 0:0 "$LFS" "$LFS/etc"
+sudo chmod 755 "$LFS" "$LFS/etc"
+for d in "" /etc /etc/pam.d /etc/systemd /usr /usr/bin /usr/lib /var; do
+  [ "$(sudo stat -c %u:%a "$LFS$d")" = 0:755 ] || { echo "$d/ is not a root-only directory: $(sudo stat -c %u:%g:%a "$LFS$d")" >&2; exit 1; }
+done
 sudo tar -c -p --numeric-owner -C "$LFS" \
   --exclude=./sources --exclude=./build --exclude=./xlinos-base --exclude='./tmp/*' --exclude='./var/tmp/*' \
   --exclude=./etc/xlinos/recovery.hash --exclude=./etc/fstab --exclude=./etc/machine-id --exclude='./boot/*' . | zstd -T0 -q -o "$OUT/xlinos-base.tar.zst"
