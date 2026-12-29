@@ -152,11 +152,12 @@ CI builds the base under `/opt`, where the runner's default access list overrode
 ## X4i specifics (hardening)
 
 * `su` and `login` refuse the credential accounts (`sur`, `sus-NAME`) before asking for a password. Before this, any signed-in user could keep guessing those passwords through `su`, which has no limit, although `xlin` locks them after 3 or 5 wrong tries.
+* 5 wrong sign-in passwords (at the login prompt or through `su`) lock an ordinary account for 10 minutes, as for the SUS password. The lock ends by itself, and a restart clears it. The other side of this: anyone signed in can lock another account for 10 minutes by guessing wrong on purpose.
 * New home directories are private (0700).
 * `/etc/shells` was missing from installed systems; it now lists `sh` and `bash`.
 * The computer does not answer LLMNR or multicast DNS, ordinary users cannot read the kernel log, and a program can trace only its own child processes.
 * The build fails if a set-user-ID program outside the expected ten, a file capability or a file not owned by root appears (`base/scripts/security-audit.py`).
-* **Still open:** ordinary sign-in passwords have a delay after a wrong try but no lockout, the boot menu has no password, and there is no Secure Boot or disk encryption.
+* **Still open:** the boot menu has no password, and there is no Secure Boot or disk encryption.
 
 ## Licensing
 

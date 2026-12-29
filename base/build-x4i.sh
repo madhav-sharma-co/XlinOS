@@ -5,6 +5,7 @@
 #   LFS=/dir/with/the/X4h/result  base/build-x4i.sh        (normal user with sudo)
 #  * su and login refuse the credential accounts (sur, sus-NAME) before asking for a password. Their passwords are
 #    only checked by xlin-privd, which locks them after 3 or 5 wrong tries; through su there was no such limit.
+#  * 5 wrong sign-in passwords lock an ordinary account for 10 minutes (image/system-auth)
 #  * new home directories are private (0700), and /etc/shells lists the shells
 #  * the computer does not answer LLMNR or multicast DNS, and ordinary users cannot read the kernel log
 set -euo pipefail
@@ -23,6 +24,12 @@ auth      requisite   pam_succeed_if.so quiet user !~ sus-*\
 &/' "$file"
   [ "$(grep -c pam_succeed_if "$file")" = 2 ] || { echo "$file was not changed as expected" >&2; exit 1; }
 done
+
+[ -e "$LFS/usr/lib/security/pam_faillock.so" ] || { echo "pam_faillock.so is missing" >&2; exit 1; }
+# only replace the file X4a wrote: one line, pam_unix
+[ "$(grep -E '^[a-z]' "$LFS/etc/pam.d/system-auth" | tr -s ' ')" = "auth required pam_unix.so" ] ||
+  { echo "unexpected $LFS/etc/pam.d/system-auth" >&2; exit 1; }
+sudo install -m644 "$here/image/system-auth" "$LFS/etc/pam.d/system-auth"
 
 sudo sed -i -E '/^#? *HOME_MODE/d' "$LFS/etc/login.defs"
 echo 'HOME_MODE 0700' | sudo tee -a "$LFS/etc/login.defs" >/dev/null
