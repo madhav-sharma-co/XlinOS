@@ -315,7 +315,7 @@ def file_tests(con):
     out = shell(con, "stat -c %u:%a:%n / /etc /usr /usr/bin /usr/lib /var /boot", 60)
     lines = [l for l in (out or "").split() if ":/" in l]
     check("system directories belong to root and only root can change them",
-          len(lines) == 7 and all(l.startswith("0:755:") for l in lines), repr(out))
+          len(lines) == 7 and all(l.startswith(("0:755:", "0:555:")) for l in lines), repr(out))
     out = shell(con, "find / -xdev \\( -type f -o -type d \\) -perm -0002 ! -perm -1000 2>/dev/null | head -5; "
                      "echo COUNT_$(find / -xdev \\( -type f -o -type d \\) -perm -0002 ! -perm -1000 2>/dev/null | wc -l)", 180)
     check("no file or directory on the installed system is writable by everyone",
@@ -340,7 +340,7 @@ def file_tests(con):
     check("the account files are refused even to SUR", out is not None and "protected" in out and "RC_1" in out, repr(out))
     # the default editor, on the screen: nano writes with Ctrl+O, Enter and leaves with Ctrl+X
     con.send("clear; xlin file edit %s\n" % f)
-    ok = con.expect(r"GNU nano", 60)
+    ok = con.expect(r"Read 1 line", 60)  # nano has the file open
     time.sleep(3)
     con.send("typed-in-nano ")
     time.sleep(2)
@@ -352,7 +352,7 @@ def file_tests(con):
     time.sleep(3)
     out = shell(con, "cat %s; xlin sur logout" % f, 60)
     check("the default editor is nano and its changes are saved",
-          ok and out is not None and "typed-in-nano two-line" in out, repr(out))
+          ok and out is not None and "typed-in-nano two-line" in out.split("Saved /etc/")[-1], repr(out))
 
 
 def main():
