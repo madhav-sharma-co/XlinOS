@@ -316,6 +316,10 @@ def file_tests(con):
     lines = [l for l in (out or "").split() if ":/" in l]
     check("system directories belong to root and only root can change them",
           len(lines) == 7 and all(l.startswith("0:755:") for l in lines), repr(out))
+    out = shell(con, "find / -xdev \\( -type f -o -type d \\) -perm -0002 ! -perm -1000 2>/dev/null | head -5; "
+                     "echo COUNT_$(find / -xdev \\( -type f -o -type d \\) -perm -0002 ! -perm -1000 2>/dev/null | wc -l)", 180)
+    check("no file or directory on the installed system is writable by everyone",
+          out is not None and "COUNT_0" in out, repr(out))
     f = "/etc/xlin-edit-test.conf"
     out = shell(con, "xlin file replace %s /etc/hostname; echo RC_$?" % f, 60)
     check("without SUR a system file cannot be written", out is not None and "RC_3" in out and "SUR" in out, repr(out))

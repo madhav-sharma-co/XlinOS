@@ -48,6 +48,9 @@ jobs:
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
           sudo mkdir -p "$LFS"
+          # /opt on the runner has a default access list that overrides the umask (all files writable by everyone)
+          getfacl -p /opt | grep '^default' || echo "no default access list on /opt"
+          sudo setfacl -b -k "$LFS"; sudo chmod 755 "$LFS"
           sudo chown "$(id -u):$(id -g)" "$LFS"
 
       - name: Fetch and verify sources
@@ -92,6 +95,9 @@ jobs:
       - name: Unpack the X3a result
         run: |
           sudo mkdir -p "$LFS"
+          # /opt on the runner has a default access list that overrides the umask (all files writable by everyone)
+          getfacl -p /opt | grep '^default' || echo "no default access list on /opt"
+          sudo setfacl -b -k "$LFS"; sudo chmod 755 "$LFS"
           zstd -dc out/xlinos-x3a-rootfs.tar.zst | sudo tar -x -p --numeric-owner -C "$LFS"
           sudo chown "$(id -u):$(id -g)" "$LFS"
           mkdir -p "$LFS/sources"
