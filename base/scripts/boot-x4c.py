@@ -355,17 +355,25 @@ def file_tests(con):
           ok and out is not None and "typed-in-nano two-line" in out.split("Saved /etc/")[-1], repr(out))
 
 
+def su_accepts(con, name, password):
+    """Whether su to the ordinary account NAME succeeds with PASSWORD."""
+    con.send("su %s -c 'echo SU_$((40+2))'; echo TRY_$((1+1))\n" % name)
+    if not con.expect(r"Password: ", 30):
+        return False
+    start = con.pos
+    con.send(password + "\n")
+    ok = con.expect(r"TRY_2", 90) and "SU_42" in con.text_since(start)
+    time.sleep(1)
+    return ok
+
+
 def security_tests(con, name, login_pw):
     """What an ordinary sign-in must not be able to do."""
     for account in ("sur", "sus-" + name):
         out = shell(con, "su %s -c true; echo RC_$?" % account, 30)
         check("su refuses the credential account %s without asking for a password" % account.split("-")[0],
               out is not None and "Password" not in out and "RC_1" in out, repr(out))
-    con.send("su %s -c 'echo SU_$((40+2))'\n" % name)
-    asked = con.expect(r"Password: ", 30)
-    con.send(login_pw + "\n")
-    check("su still works for an ordinary account", asked and con.expect(r"SU_42", 30))
-    time.sleep(2)
+    check("su still works for an ordinary account", su_accepts(con, name, login_pw))
     out = shell(con, "stat -c MODE_%a \"$HOME\"", 30)
     check("the home folder is private", out is not None and "MODE_700" in out, repr(out))
     out = shell(con, "dmesg >/dev/null 2>&1; echo RC_$?", 30)
@@ -376,6 +384,12 @@ def security_tests(con, name, login_pw):
           out is not None and ":5355" not in out and ":5353" not in out, repr(out))
     out = shell(con, "systemctl list-units --type=service --state=running --no-legend --plain | awk '{print $1}'", 60)
     say("running services: %r" % out)
+    # last, because it locks the account: 4 wrong tries are forgiven, the 5th locks it
+    wrong = [su_accepts(con, name, "not-the-password") for _ in range(4)]
+    check("four wrong passwords do not lock an ordinary account", not any(wrong) and su_accepts(con, name, login_pw))
+    wrong = [su_accepts(con, name, "not-the-password") for _ in range(5)]
+    check("five wrong passwords lock it, even against the right one",
+          not any(wrong) and not su_accepts(con, name, login_pw))
 
 
 def main():

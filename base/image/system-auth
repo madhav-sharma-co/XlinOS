@@ -1,0 +1,10 @@
+# Begin /etc/pam.d/system-auth
+# SPDX-FileCopyrightText: 2026 Axion Co.
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Ordinary sign-in passwords (login, su): 5 wrong tries within 15 minutes lock the account for 10 minutes, the
+# same rule as the SUS password. The lock ends by itself; a restart also clears it. No "nullok".
+auth      required                  pam_faillock.so preauth silent deny=5 unlock_time=600 fail_interval=900
+auth      [success=1 default=bad]   pam_unix.so
+auth      [default=die]             pam_faillock.so authfail deny=5 unlock_time=600 fail_interval=900
+auth      sufficient                pam_faillock.so authsucc deny=5 unlock_time=600 fail_interval=900
+# End /etc/pam.d/system-auth
