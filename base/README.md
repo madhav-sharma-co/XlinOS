@@ -159,6 +159,13 @@ CI builds the base under `/opt`, where the runner's default access list overrode
 * The build fails if a set-user-ID program outside the expected ten, a file capability or a file not owned by root appears (`base/scripts/security-audit.py`).
 * **Still open:** the boot menu has no password, and there is no Secure Boot or disk encryption.
 
+## X4j specifics (the package manager)
+
+* `base/build-x4j.sh` builds `xpm` (from the commit in `pins/xpm.env`) with libgpg-error 1.61, libgcrypt 1.12.2, libassuan 3.0.2, libksba 1.8.0, npth 1.8, GnuPG 2.4.9, GPGME 2.1.2, libarchive 3.8.9 and fakeroot 2.1.4, all pinned by SHA-256.
+* `/etc/xpm.conf` requires a trusted signature on every package and repository database.
+* CI tests the installed `xpm` with the shipped configuration and throwaway keys (`base/scripts/test-xpm.sh`): a signed package installs and is removed; unsigned, altered and unknown-key packages and an unsigned repository are refused.
+* **Not usable for installing yet:** there is no XlinOS package repository or signing key, and no way yet for `sur` to run `xpm` as root on an installed system. `pinentry` is not included, so keys with a passphrase cannot be used on XlinOS.
+
 ## Licensing
 
 Scripts are tagged `GPL-3.0-or-later` like the other repository scripts. The commands are taken from the LFS book, whose instructions are published under the MIT licence. The packages that are built keep their own licences.
