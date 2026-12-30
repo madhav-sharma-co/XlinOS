@@ -329,20 +329,26 @@ def file_tests(con):
     out = shell(con, "xlin file replace %s /etc/hostname; echo RC_$?" % f, 60)
     check("without SUR a system file cannot be written", out is not None and "RC_3" in out and "SUR" in out, repr(out))
     out = shell(con, "xpm update; echo RC_$?", 60)
-    check("without SUR xpm changes nothing", out is not None and "RC_3" in out and "SUR" in out, repr(out))
+    check("without a session xpm changes nothing", out is not None and "RC_3" in out and "SUS" in out, repr(out))
+    # package changes are on the SUS side. No package repository exists yet, so the newest thing to prove is
+    # that the change runs as root.
+    con.send("xlin sus login\n")
+    ok = con.expect(r"SUS password: ", 30)
+    con.send(SECRETS["sus_pw"] + "\n")
+    out = shell(con, "xpm update; echo RC_$?", 90)
+    check("with SUS, xpm runs as root through the helper",
+          ok and out is not None and "no usable package repositories" in out and "RC_1" in out
+          and "unless you are root" not in out, repr(out))
+    out = shell(con, "xpm install no-such-package --yes; echo RC_$?", 60)
+    check("xpm install stops with the reason when nothing can be found",
+          out is not None and "no usable package repositories" in out and "RC_1" in out, repr(out))
+    out = shell(con, "xlin file replace %s /etc/hostname; echo RC_$?; xlin sus logout" % f, 60)
+    check("SUS still cannot write a system file", out is not None and "RC_3" in out and "SUR" in out, repr(out))
     con.send("xlin sur login\n")
     ok = con.expect(r"SUR password: ", 30)
     con.send(SECRETS["sur_pw"] + "\n")
     out = shell(con, "xlin sur status")
     check("SUR login for the file commands", ok and out is not None and "SUR session: active" in out, repr(out))
-    # no package repository exists yet, so the newest thing to prove is that the change runs as root
-    out = shell(con, "xpm update; echo RC_$?", 90)
-    check("with SUR, xpm runs as root through the helper",
-          out is not None and "no usable package repositories" in out and "RC_1" in out
-          and "unless you are root" not in out, repr(out))
-    out = shell(con, "xpm install no-such-package --yes; echo RC_$?", 60)
-    check("xpm install stops with the reason when nothing can be found",
-          out is not None and "no usable package repositories" in out and "RC_1" in out, repr(out))
     out = shell(con, "echo one-line > /tmp/src && xlin file replace %s /tmp/src && cat %s; echo RC_$?" % (f, f), 90)
     check("SUR creates a system file", out is not None and "Created" in out and "RC_0" in out
           and "one-line" in out.split("Created")[-1], repr(out))

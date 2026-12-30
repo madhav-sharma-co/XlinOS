@@ -164,7 +164,7 @@ CI builds the base under `/opt`, where the runner's default access list overrode
 * `base/build-x4j.sh` builds `xpm` (from the commit in `pins/xpm.env`) with libgpg-error 1.61, libgcrypt 1.12.2, libassuan 3.0.2, libksba 1.8.0, npth 1.8, GnuPG 2.4.9, GPGME 2.1.2, libarchive 3.8.9 and fakeroot 2.1.4, all pinned by SHA-256.
 * `/etc/xpm.conf` requires a trusted signature on every package and repository database.
 * CI tests the installed `xpm` with the shipped configuration and throwaway keys (`base/scripts/test-xpm.sh`): a signed package installs and is removed; unsigned, altered and unknown-key packages and an unsigned repository are refused.
-* `/usr/bin/xpm` takes plain words (`search`, `info`, `list`, `install`, `remove`, `update`, `upgrade`); the package manager itself is `/usr/lib/xpm/xpm`. A change needs an active SUR session: `xlin-privd` runs it as root in its own transient service and sends the output back. Install, remove and upgrade first show what is affected and ask.
+* `/usr/bin/xpm` takes plain words (`search`, `info`, `list`, `install`, `remove`, `update`, `upgrade`); the package manager itself is `/usr/lib/xpm/xpm`. A change needs an active SUS (or SUR) session: `xlin-privd` runs it as root in its own transient service and sends the output back. Install, remove and upgrade first show what is affected and ask.
 * **Nothing can be installed yet:** there is no XlinOS package repository or signing key. CI proves a signed install inside the build tree, and on the installed system that the change reaches `xpm` as root; an install on an installed system has not been tested. `pinentry` is not included, so keys with a passphrase cannot be used on XlinOS.
 
 ## Licensing
