@@ -13,10 +13,11 @@ XlinOS is the operating system integration project built around the Xlin kernel.
 
 ## Before implementation
 
-1. Read [the architecture](docs/ARCHITECTURE.md) and [roadmap](docs/ROADMAP.md).
+1. Read [the architecture](docs/ARCHITECTURE.md), [roadmap](docs/ROADMAP.md) and [product direction](docs/PRODUCT-DIRECTION.md).
 2. Check whether the behavior is already owned by Xlin.
-3. For a significant architectural choice, add a decision record under `docs/decisions/`.
+3. For a significant architectural choice, add a decision record under docs/decisions/.
 4. Pin external inputs and document how they are verified.
+5. For package-management work, read [XPM-PRODUCT-PLAN.md](docs/XPM-PRODUCT-PLAN.md) and inspect the actual XPM source in Axion-Co/XLIN.
 
 ## Engineering expectations
 
@@ -27,6 +28,8 @@ XlinOS is the operating system integration project built around the Xlin kernel.
 - Preserve upstream copyright and licence notices.
 - Add tests for build scripts and image integration behavior.
 - Keep documentation honest about target hardware and limitations.
+- Follow the priority: make a dependable working OS first, then invest in visual polish and future ecosystem features.
+- Do not implement future Xlin ID/public-profile features unless the maintainer explicitly reprioritizes them.
 
 ## Validation
 
