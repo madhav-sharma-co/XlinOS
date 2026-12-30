@@ -12,6 +12,7 @@ on:
   pull_request:
     paths:
       - 'base/**'
+      - 'pins/xpm.env'
       - '.github/workflows/base-x3b3.yml'
   workflow_dispatch:
 
@@ -563,6 +564,9 @@ jobs:
       - name: Harden sign-in, home folders and network answers (X4i)
         run: bash base/build-x4i.sh
 
+      - name: Add xpm, the package manager, with signature checking (X4j)
+        run: bash base/build-x4j.sh
+
       - name: List what carries extra rights in the base
         run: sudo python3 -I base/scripts/security-audit.py "$LFS"
 
@@ -570,6 +574,9 @@ jobs:
         run: |
           mkdir -p out8
           OUT="$PWD/out8" bash base/build-x5-archive.sh
+
+      - name: Test xpm in the base with throwaway keys (signed installs, everything else is refused)
+        run: bash base/scripts/test-xpm-chroot.sh
 
       - name: Test Wi-Fi with two simulated radios (the runner's kernel, XlinOS's dbus and iwd)
         shell: bash

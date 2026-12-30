@@ -308,6 +308,11 @@ def tool_tests(con):
                      "ssh-keyscan -T 30 -t ed25519 github.com; echo RC_$?; rm -f /tmp/k /tmp/k.pub", 120)
     check("ssh makes a key and talks to a server (github.com's host key)",
           out is not None and "OpenSSH_" in out and "github.com ssh-ed25519 " in out and "RC_0" in out, repr(out))
+    out = shell(con, "xpm --version; xpm -Q; echo; xpm -S anything; echo RC_$?", 60)
+    check("xpm runs, and refuses to install for an ordinary user",
+          out is not None and "libxlinpm" in out and "unless you are root" in out and "RC_1" in out, repr(out))
+    out = shell(con, "fakeroot -- id -u; echo RC_$?", 60)
+    check("fakeroot works on the Xlin kernel", out is not None and "0" in out.split() and "RC_0" in out, repr(out))
 
 
 def file_tests(con):
