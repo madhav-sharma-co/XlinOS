@@ -215,6 +215,24 @@ pub enum Op {
         path: String,
         base: String,
     },
+    /// Package changes. The names are joined with commas and each is checked by `valid_package`.
+    PackageInstall(String),
+    PackageRemove(String),
+    PackageRefresh,
+    PackageUpgrade,
+}
+
+/// The line that ends a streamed answer, followed by the exit code.
+pub const EXIT_TRAILER: &str = "XLIN-EXIT ";
+
+/// A package name, never an option or a path.
+pub fn valid_package(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 128
+        && !name.starts_with(['-', '.'])
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"@._+-".contains(&b))
 }
 
 impl Op {
@@ -225,7 +243,11 @@ impl Op {
             | Op::SystemReboot
             | Op::SystemShutdown
             | Op::FileRead(_)
-            | Op::FileWrite { .. } => Level::Sur,
+            | Op::FileWrite { .. }
+            | Op::PackageInstall(_)
+            | Op::PackageRemove(_)
+            | Op::PackageRefresh
+            | Op::PackageUpgrade => Level::Sur,
             _ => Level::Sus,
         }
     }
@@ -244,6 +266,10 @@ impl Op {
             Op::SystemShutdown => "system-shutdown",
             Op::FileRead(_) => "file-read",
             Op::FileWrite { .. } => "file-write",
+            Op::PackageInstall(_) => "package-install",
+            Op::PackageRemove(_) => "package-remove",
+            Op::PackageRefresh => "package-refresh",
+            Op::PackageUpgrade => "package-upgrade",
         }
     }
 
@@ -255,9 +281,11 @@ impl Op {
             | Op::UserCreate(a)
             | Op::UserLock(a)
             | Op::HostnameSet(a)
-            | Op::UserDelete(a) => Some(a),
+            | Op::UserDelete(a)
+            | Op::PackageInstall(a)
+            | Op::PackageRemove(a) => Some(a),
             Op::LogShow(a) => a.as_deref(),
-            Op::SystemReboot | Op::SystemShutdown => None,
+            Op::SystemReboot | Op::SystemShutdown | Op::PackageRefresh | Op::PackageUpgrade => None,
             Op::FileRead(path) | Op::FileWrite { path, .. } => Some(path),
         }
     }
@@ -317,6 +345,27 @@ impl Op {
                 let name = need("a host name")?;
                 checked(valid_hostname(&name), "host name", &name)?;
                 Ok(Op::HostnameSet(name))
+            }
+            "package-install" | "package-remove" => {
+                let names = need("package names")?;
+                checked(
+                    names.split(',').all(valid_package),
+                    "list of package names",
+                    &names,
+                )?;
+                Ok(match word {
+                    "package-install" => Op::PackageInstall(names),
+                    _ => Op::PackageRemove(names),
+                })
+            }
+            "package-refresh" | "package-upgrade" => {
+                if argument.is_some() {
+                    return Err(format!("{word} takes no argument"));
+                }
+                Ok(match word {
+                    "package-refresh" => Op::PackageRefresh,
+                    _ => Op::PackageUpgrade,
+                })
             }
             "system-reboot" => {
                 if argument.is_some() {

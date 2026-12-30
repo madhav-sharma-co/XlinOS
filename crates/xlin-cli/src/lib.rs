@@ -12,6 +12,7 @@ pub mod args;
 pub mod files;
 pub mod help;
 pub mod manual;
+pub mod package;
 pub mod privileged;
 pub mod render;
 pub mod style;

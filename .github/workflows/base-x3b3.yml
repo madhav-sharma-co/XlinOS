@@ -318,7 +318,7 @@ jobs:
           rustup default "$channel"
           cargo build --release --locked -p xlin-cli -p xlin-privd
           target/release/xlin --version
-          mkdir -p x4b-bin && cp target/release/xlin target/release/xlin-privd x4b-bin/
+          mkdir -p x4b-bin && cp target/release/xlin target/release/xlin-privd target/release/xpm-front x4b-bin/
       - uses: actions/upload-artifact@v4
         with:
           name: xlinos-x4b-bin
@@ -565,7 +565,9 @@ jobs:
         run: bash base/build-x4i.sh
 
       - name: Add xpm, the package manager, with signature checking (X4j)
-        run: bash base/build-x4j.sh
+        run: |
+          chmod +x x4b-bin/xpm-front
+          BIN_DIR="$PWD/x4b-bin" bash base/build-x4j.sh
 
       - name: List what carries extra rights in the base
         run: sudo python3 -I base/scripts/security-audit.py "$LFS"

@@ -233,7 +233,8 @@ fn logout(caller: &Caller, level: Level) -> Response {
     }
 }
 
-fn operate(caller: &Caller, op: &Op, content: &[u8]) -> Response {
+/// Refuses an operation the caller has no live session for.
+fn authorize(caller: &Caller, op: &Op) -> Result<(), Response> {
     let needed = op.required_level();
     let at = privilege::now();
     let root = Root::host();
@@ -246,11 +247,44 @@ fn operate(caller: &Caller, op: &Op, content: &[u8]) -> Response {
             caller,
             &format!("op={op:?} needs={} result=denied", needed.name()),
         );
-        return Response::Denied(format!(
+        return Err(Response::Denied(format!(
             "this needs an active {} session. Start one with: xlin {} login",
             needed.name().to_uppercase(),
             needed.name()
-        ));
+        )));
+    }
+    Ok(())
+}
+
+/// A package change: its output is sent while it runs, so the answer starts with `OK` and ends with the exit code.
+fn operate_streaming(
+    caller: &Caller,
+    op: &Op,
+    stream: &mut std::os::unix::net::UnixStream,
+) -> Result<(), String> {
+    if let Err(refusal) = authorize(caller, op) {
+        return stream
+            .write_all(refusal.to_wire().as_bytes())
+            .map_err(|e| e.to_string());
+    }
+    stream.write_all(b"OK\n").map_err(|e| e.to_string())?;
+    let output = stream.try_clone().map_err(|e| e.to_string())?;
+    let code = match ops::run_streaming(op, output.into()) {
+        Ok(code) => code,
+        Err(why) => {
+            let _ = stream.write_all(format!("{why}\n").as_bytes());
+            1
+        }
+    };
+    log("operation", caller, &format!("op={op:?} result={code}"));
+    stream
+        .write_all(format!("\n{}{code}\n", privilege::EXIT_TRAILER).as_bytes())
+        .map_err(|e| e.to_string())
+}
+
+fn operate(caller: &Caller, op: &Op, content: &[u8]) -> Response {
+    if let Err(refusal) = authorize(caller, op) {
+        return refusal;
     }
     let done = match op {
         Op::FileRead(path) => files::read(path.as_ref(), &files::Places::host()),
@@ -287,7 +321,13 @@ fn run() -> Result<(), String> {
         .set_read_timeout(Some(READ_TIMEOUT))
         .map_err(|e| e.to_string())?;
     let caller = identify(uid)?;
-    let response = match read_request(&mut stream) {
+    let request = read_request(&mut stream);
+    if let Ok((Request::Op(op), _)) = &request {
+        if ops::is_streaming(op) {
+            return operate_streaming(&caller, op, &mut stream);
+        }
+    }
+    let response = match request {
         Err(why) => Response::Error(why),
         Ok((request, data)) => match request {
             Request::Login(level) => login(&caller, level, data.unwrap_or_default()),

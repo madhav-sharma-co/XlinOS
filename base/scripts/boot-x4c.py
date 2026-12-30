@@ -328,11 +328,20 @@ def file_tests(con):
     f = "/etc/xlin-edit-test.conf"
     out = shell(con, "xlin file replace %s /etc/hostname; echo RC_$?" % f, 60)
     check("without SUR a system file cannot be written", out is not None and "RC_3" in out and "SUR" in out, repr(out))
+    out = shell(con, "xpm update; echo RC_$?", 60)
+    check("without SUR xpm changes nothing", out is not None and "RC_3" in out and "SUR" in out, repr(out))
     con.send("xlin sur login\n")
     ok = con.expect(r"SUR password: ", 30)
     con.send(SECRETS["sur_pw"] + "\n")
     out = shell(con, "xlin sur status")
     check("SUR login for the file commands", ok and out is not None and "SUR session: active" in out, repr(out))
+    # no package repository exists yet, so the newest thing to prove is that the change runs as root
+    out = shell(con, "xpm update; echo RC_$?", 90)
+    check("with SUR, xpm runs as root through the helper",
+          out is not None and "no usable package repositories" in out and "RC_1" in out
+          and "unless you are root" not in out, repr(out))
+    out = shell(con, "xpm install no-such-package --yes; echo RC_$?", 60)
+    check("xpm names a package it cannot find", out is not None and "no-such-package" in out and "RC_1" in out, repr(out))
     out = shell(con, "echo one-line > /tmp/src && xlin file replace %s /tmp/src && cat %s; echo RC_$?" % (f, f), 90)
     check("SUR creates a system file", out is not None and "Created" in out and "RC_0" in out
           and "one-line" in out.split("Created")[-1], repr(out))

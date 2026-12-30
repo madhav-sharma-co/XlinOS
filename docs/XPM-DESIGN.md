@@ -37,7 +37,7 @@ Original status: design only. This document turns [PACKAGE-MANAGEMENT.md](PACKAG
 ## 4. Integration
 
 - `xpm` is a separate program, never linked into `xlin`. `xlin` keeps exiting with 2 for package verbs and pointing to `xpm`.
-- Modifying commands need SUS through the existing helper; the helper's operation table gets `xpm` operations only after X2 and review. Read commands are unprivileged.
+- Modifying commands need **SUR** through the existing helper (decision S8: SUS never touches package management; installing runs package scripts as root). The helper has four operations (install, remove, update, upgrade) with checked package names and no other options. Read commands are unprivileged.
 - Signing: package and database signatures are mandatory; the XlinOS keyring is created offline by the maintainer, never by CI.
 
 ## 5. Test plan (to run once code exists)

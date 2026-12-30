@@ -11,7 +11,7 @@ use std::io::{self, BufRead, IsTerminal, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::process::{Command, Stdio};
 use std::time::Duration;
-use xlin_core::privilege::{self, Request, Response};
+use xlin_core::privilege::{self, Op, Request, Response};
 use xlin_core::Error;
 
 /// The most output accepted from the helper (about 200 journal lines fit easily).
@@ -24,17 +24,28 @@ pub fn send(request: &Request, password: Option<Vec<u8>>) -> Result<Response, Er
     exchange(request, password, None)
 }
 
+/// Sends an operation whose answer is streamed while it runs (the package operations). The caller reads
+/// the answer from the returned stream; there is no time limit, an installation can take long.
+pub fn start(op: Op) -> Result<UnixStream, Error> {
+    let mut stream = connect()?;
+    let io_error =
+        |e: io::Error| Error::Failed(format!("cannot talk to the privileged helper: {e}"));
+    stream
+        .write_all(Request::Op(op).head().as_bytes())
+        .map_err(io_error)?;
+    stream
+        .shutdown(std::net::Shutdown::Write)
+        .map_err(io_error)?;
+    Ok(stream)
+}
+
 /// Sends a `file-write` request followed by the new content of the file.
 pub fn send_content(request: &Request, content: &[u8]) -> Result<Response, Error> {
     exchange(request, None, Some(content))
 }
 
-fn exchange(
-    request: &Request,
-    password: Option<Vec<u8>>,
-    content: Option<&[u8]>,
-) -> Result<Response, Error> {
-    let mut stream = UnixStream::connect(privilege::SOCKET_PATH).map_err(|e| match e.kind() {
+fn connect() -> Result<UnixStream, Error> {
+    UnixStream::connect(privilege::SOCKET_PATH).map_err(|e| match e.kind() {
         io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused => Error::Unsupported(
             "the privileged helper is not running on this system (xlin-privd.socket)".to_string(),
         ),
@@ -45,7 +56,15 @@ fn exchange(
             path: privilege::SOCKET_PATH.to_string(),
             source: e,
         },
-    })?;
+    })
+}
+
+fn exchange(
+    request: &Request,
+    password: Option<Vec<u8>>,
+    content: Option<&[u8]>,
+) -> Result<Response, Error> {
+    let mut stream = connect()?;
     let io_error =
         |e: io::Error| Error::Failed(format!("cannot talk to the privileged helper: {e}"));
     stream

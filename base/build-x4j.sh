@@ -3,13 +3,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # XlinOS base, step X4j: the package manager. Builds xpm with signature checking (GnuPG and GPGME), libarchive and
 # fakeroot in the chroot. Run on top of the X4i result:
-#   LFS=/dir/with/the/X4i/result  base/build-x4j.sh        (normal user with sudo)
+#   LFS=/dir/with/the/X4i/result  BIN_DIR=/dir/with/xpm-front  base/build-x4j.sh        (normal user with sudo)
 # The libraries are the unchanged upstream archives from Ubuntu's package archive, checked against the SHA-256 of
 # the files that matched Ubuntu's signed index. xpm comes from the commit pinned in pins/xpm.env.
 # No XlinOS signing key or package repository exists yet, so xpm.conf has none.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-: "${LFS:?LFS must be set}"
+: "${LFS:?LFS must be set}"; : "${BIN_DIR:?BIN_DIR must be set}"
+[ -x "$BIN_DIR/xpm-front" ] || { echo "xpm-front must be in $BIN_DIR" >&2; exit 1; }
 [ "$(id -u)" != 0 ] || { echo "run as a normal user with sudo, not as root" >&2; exit 1; }
 grep -q '^x4i=complete' "$LFS/.xlinos-x3b/BUILD-INFO" 2>/dev/null || { echo "X4i result not found in $LFS" >&2; exit 1; }
 # shellcheck source=base/scripts/chroot-host.sh
@@ -48,7 +49,12 @@ run_in_chroot /build/x4j/compile.sh /build/x4j /usr /etc /var
 # the shipped configuration: signatures are required for packages and repository databases
 sudo install -m644 "$here/image/xpm.conf" "$LFS/etc/xpm.conf"
 sudo install -d -m755 "$LFS/var/lib/xpm" "$LFS/var/cache/xpm/pkg"
+# /usr/bin/xpm is the XlinOS command (words such as "install", changes go through xlin-privd with SUR);
+# the package manager itself moves aside and is what the command runs
+sudo install -Dm755 "$LFS/usr/bin/xpm" "$LFS/usr/lib/xpm/xpm"
+sudo install -m755 "$BIN_DIR/xpm-front" "$LFS/usr/bin/xpm"
 run_in_chroot -euc 'ldconfig
+  xpm help | grep -q "xpm install NAME"
   xpm --version
   xpm-conf SigLevel
   gpg --version | head -n1
