@@ -70,7 +70,7 @@ Decided by the project owner (Madhav Sharma) before implementation:
 | S1 | Separate credential per level, each with its own PAM service (`xlin-sus`, `xlin-sur`) using `pam_unix`. |
 | S2, S3 | Active-session model. A successful login creates a session that lasts 15 minutes; the `◆` and `!` prompt symbols show only while a verified session is live. |
 | S4 | `pam_faillock`: SUS locks after 5 failures, SUR after 3; lockout 10 minutes; every failure is logged to the journal. |
-| S8 | SUS starter list: start, stop and restart services; read all logs; create and lock users; set the host name. Everything else needs SUR. SUS is not root and never touches package management (that is `xpm` only). |
+| S8 | SUS starter list: start, stop and restart services; read all logs; create and lock users; set the host name. Everything else needs SUR. SUS is not root. Packages are not managed by `xlin` (that is `xpm` only); `xpm` install, remove, update and upgrade need SUS. |
 
 Decided while implementing (documented here so they can be reviewed):
 

@@ -5,7 +5,7 @@
 //!
 //! The package manager itself is installed as [`CORE`]. Reading (search, info, list) runs it as the
 //! user. Changing the system (install, remove, update, upgrade) is asked of `xlin-privd`, which only
-//! does it for an active SUR session and runs the package manager as root. Arguments that start with
+//! does it for an active SUS (or SUR) session and runs the package manager as root. Arguments that start with
 //! `-` go to the package manager unchanged, as the user. `xlin` itself still has no package verbs.
 
 use crate::privileged;
@@ -23,12 +23,12 @@ const HELP: &str = "xpm - the XlinOS package manager
     xpm search WORD       look for a package
     xpm info NAME         show what a package is
     xpm list              show what is installed
-    xpm install NAME...   install packages                  (needs SUR)
-    xpm remove NAME...    remove packages                   (needs SUR)
-    xpm update            fetch the newest package lists    (needs SUR)
-    xpm upgrade           upgrade what is installed         (needs SUR)
+    xpm install NAME...   install packages                  (needs SUS)
+    xpm remove NAME...    remove packages                   (needs SUS)
+    xpm update            fetch the newest package lists    (needs SUS)
+    xpm upgrade           upgrade what is installed         (needs SUS)
 
-Start a SUR session with: xlin sur login
+Start a SUS session with: xlin sus login
 Add --yes to skip the question before a change.
 Options that start with '-' go to the underlying package manager (xpm -h).
 ";

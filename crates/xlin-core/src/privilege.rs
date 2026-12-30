@@ -236,18 +236,15 @@ pub fn valid_package(name: &str) -> bool {
 }
 
 impl Op {
-    /// The lowest level that may do this (decision S8: SUS has a short list, everything else is SUR).
+    /// The lowest level that may do this (decision S8: SUS has a short list, everything
+    /// else is SUR). Package changes are on the SUS side: the design gives them to `xpm` with SUS.
     pub fn required_level(&self) -> Level {
         match self {
             Op::UserDelete(_)
             | Op::SystemReboot
             | Op::SystemShutdown
             | Op::FileRead(_)
-            | Op::FileWrite { .. }
-            | Op::PackageInstall(_)
-            | Op::PackageRemove(_)
-            | Op::PackageRefresh
-            | Op::PackageUpgrade => Level::Sur,
+            | Op::FileWrite { .. } => Level::Sur,
             _ => Level::Sus,
         }
     }
@@ -677,6 +674,10 @@ mod tests {
         assert_eq!(Op::UserCreate("x".into()).required_level(), Level::Sus);
         assert_eq!(Op::UserLock("x".into()).required_level(), Level::Sus);
         assert_eq!(Op::HostnameSet("x".into()).required_level(), Level::Sus);
+        assert_eq!(Op::PackageInstall("x".into()).required_level(), Level::Sus);
+        assert_eq!(Op::PackageRemove("x".into()).required_level(), Level::Sus);
+        assert_eq!(Op::PackageRefresh.required_level(), Level::Sus);
+        assert_eq!(Op::PackageUpgrade.required_level(), Level::Sus);
         assert_eq!(Op::UserDelete("x".into()).required_level(), Level::Sur);
         assert_eq!(Op::SystemReboot.required_level(), Level::Sur);
         assert_eq!(Op::SystemShutdown.required_level(), Level::Sur);

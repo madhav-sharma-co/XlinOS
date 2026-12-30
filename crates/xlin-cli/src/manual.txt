@@ -424,22 +424,23 @@ command into xlin, it answers:
 
     Packages are managed by xpm. Try: xpm --help
 
-The xpm commands are planned to be:
+The xpm commands are:
 
-    xpm search NAME     look for a package
+    xpm search WORD     look for a package
     xpm info NAME       show what a package is
-    xpm install NAME    install a package
-    xpm remove NAME     remove a package
-    xpm update          refresh the list of available packages
-    xpm upgrade         bring installed packages up to date
-    xpm repo list       show where packages come from
+    xpm list            show what is installed
+    xpm install NAME    install a package                    (needs SUS)
+    xpm remove NAME     remove a package                     (needs SUS)
+    xpm update          refresh the package lists            (needs SUS)
+    xpm upgrade         bring installed packages up to date  (needs SUS)
 
-IMPORTANT: xpm is not available in this version of XlinOS. These are its
-planned commands, and this manual will be updated when xpm exists. Until
-then, do not expect them to work.
+Installing and removing software changes the system, so it needs the
+administrator (SUS) level described in section 2. Start it with
+"xlin sus login".
 
-Installing and removing software changes the system, so it will need the
-administrator (SUS) level described in section 2.
+IMPORTANT: xpm is part of the installed XlinOS, but there is no package
+server yet, so there is nothing to install. The live test image does not
+have xpm.
 
 
 ------------------------------------------------------------------------------
