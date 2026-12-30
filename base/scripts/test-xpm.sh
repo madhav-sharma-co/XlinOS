@@ -5,7 +5,8 @@
 # A signed package installs from a signed repository and can be removed; unsigned, altered and unknown-key
 # packages and an unsigned repository database are refused and install nothing.
 #   test-xpm.sh [CONFIG]      (as root, in a throwaway tree: it creates the user xpmtest)
-set -euo pipefail
+set -Eeuo pipefail
+trap 'echo "XLINOS-XPM: FAIL stopped at line $LINENO: $BASH_COMMAND" >&2' ERR
 conf=${1:-/etc/xpm.conf}
 work=$(mktemp -d /tmp/xt.XXXXXX); chmod 755 "$work"
 pass=0; fail=0
@@ -25,7 +26,7 @@ asb() { setpriv --reuid=xpmtest --regid="$(id -g xpmtest)" --clear-groups \
 
 gen() {
   asb gpg --batch --quiet --pinentry-mode loopback --passphrase '' --quick-generate-key "$1" ed25519 sign never >"$work/gen.out" 2>&1 ||
-    { sed 's/^/    /' "$work/gen.out"; return 1; }
+    { sed 's/^/    /' "$work/gen.out" >&2; return 1; }
   asb gpg --batch --list-keys --with-colons "$1" | awk -F: '/^fpr/ {print $10; exit}'
 }
 trusted=$(gen "xpm test signer <test-signer@example.invalid>")
