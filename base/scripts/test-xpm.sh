@@ -21,8 +21,13 @@ trap finish EXIT
 id xpmtest >/dev/null 2>&1 || useradd -M -d /nonexistent xpmtest
 mkdir -p "$work/home" "$work/build-keys" "$work/pkg" "$work/repo" "$work/keys"
 chown xpmtest "$work/home" "$work/build-keys" "$work/pkg"; chmod 700 "$work/build-keys"; chmod 755 "$work/keys"
-asb() { setpriv --reuid=xpmtest --regid="$(id -g xpmtest)" --clear-groups \
-  env HOME="$work/home" TMPDIR="$work/home" GNUPGHOME="$work/build-keys" "$@"; }
+# the base has no setpriv or runuser; su as root needs no password. %q keeps every argument whole.
+asb() {
+  local command
+  command=$(printf '%q ' env HOME="$work/home" TMPDIR="$work/home" GNUPGHOME="$work/build-keys" PATH="$PATH" \
+    LD_LIBRARY_PATH="${LD_LIBRARY_PATH:-}" "$@")
+  su -s /bin/bash -c "$command" xpmtest
+}
 
 gen() {
   asb gpg --batch --quiet --pinentry-mode loopback --passphrase '' --quick-generate-key "$1" ed25519 sign never >"$work/gen.out" 2>&1 ||
