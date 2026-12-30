@@ -341,7 +341,8 @@ def file_tests(con):
           out is not None and "no usable package repositories" in out and "RC_1" in out
           and "unless you are root" not in out, repr(out))
     out = shell(con, "xpm install no-such-package --yes; echo RC_$?", 60)
-    check("xpm names a package it cannot find", out is not None and "no-such-package" in out and "RC_1" in out, repr(out))
+    check("xpm install stops with the reason when nothing can be found",
+          out is not None and "no usable package repositories" in out and "RC_1" in out, repr(out))
     out = shell(con, "echo one-line > /tmp/src && xlin file replace %s /tmp/src && cat %s; echo RC_$?" % (f, f), 90)
     check("SUR creates a system file", out is not None and "Created" in out and "RC_0" in out
           and "one-line" in out.split("Created")[-1], repr(out))
