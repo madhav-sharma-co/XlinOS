@@ -13,6 +13,15 @@ The first engineering target is a reproducible **x86_64 UEFI virtual-machine ima
 >
 > **Earlier status: architecture and repository bootstrap.** This repository is newly initialized. No XlinOS image, installer, desktop, or end-to-end boot integration is available yet. The Xlin kernel currently documents a successful QEMU + OVMF boot to a serial shell using its own minimal test initramfs. That is a kernel test, not an XlinOS boot.
 
+## Product direction
+
+**Make it work completely first. Make it beautiful afterwards.** The near-term priority is a dependable, installable and maintainable operating system—not visual polish or future ecosystem services.
+
+- [Product direction and priorities](docs/PRODUCT-DIRECTION.md): engineering priorities, the Personal/Professional/Business setup assistant, and future Xlin ID notes.
+- [XPM product and integration plan](docs/XPM-PRODUCT-PLAN.md): one package-management interface over the Xlin, Nixpkgs, Flathub and selectively added backends.
+
+These documents record product direction; they do not claim that planned features are implemented. The evidence-based engineering gates remain in [Roadmap](docs/ROADMAP.md).
+
 ## Relationship to Xlin
 
 - **Xlin** owns the downstream kernel source pin, kernel configuration, patches, build and kernel-level boot validation.

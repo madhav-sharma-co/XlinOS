@@ -5,61 +5,60 @@ SPDX-License-Identifier: CC-BY-4.0
 
 # Package management (XPM)
 
-Status: **Proposed. XPM does not exist yet and is not part of Stage 0 or Stage 1.** This document fixes the boundary with the Xlin CLI and records the options. The ADR proposing the implementation is open as PR #9 and is not modified here.
+Status: **The native XPM implementation exists in the separate [Axion-Co/XLIN repository](https://github.com/Axion-Co/XLIN/tree/main/xpm). The unified multi-source XPM described here is the product direction; external backend integration is not yet implemented.**
 
-The implementation plan is in [XPM-DESIGN.md](XPM-DESIGN.md). The XPM source is in the `Axion-Co/XLIN` repository, folder `xpm/` (renamed pacman 7.1.0 at milestone X2).
+The canonical XlinOS-facing plan is [XPM-PRODUCT-PLAN.md](XPM-PRODUCT-PLAN.md). The historical pacman-derived implementation notes are in [XPM-DESIGN.md](XPM-DESIGN.md) and the XPM source repository.
 
-## 1. Rule
+## 1. Product rule
 
-`xpm` is the only interface for installing, removing, searching, querying, updating and upgrading packages, managing repositories and resolving dependencies. `xlin` has no package verbs and no second package manager exists inside it. The Arch `pacman` used by the live test ISO is a build-time tool of the test environment; it is not an XlinOS interface.
+XPM is the one user-facing interface for installing, removing, searching, querying, updating and upgrading software. Users should not need to choose between separate package-manager commands for ordinary tasks.
 
-## 2. Responsibilities
+Examples of the intended interface:
 
-| Area | Commands (illustrative, not final) |
-|---|---|
-| Install and remove | `xpm install NAME`, `xpm remove NAME` |
-| Search and information | `xpm search TEXT`, `xpm info NAME`, `xpm files NAME` |
-| Repositories | `xpm repo list`, `xpm repo add`, `xpm repo remove` |
-| Update and upgrade | `xpm update`, `xpm upgrade` |
-| Dependencies | solved automatically; `xpm why NAME`, `xpm orphans` |
-| Integrity | signature check on every package and database; `xpm doctor` |
-| Build | `xpm-build` (a recipe-to-package tool) |
+    xpm install firefox
+    xpm ins firefox
+    xpm -ins firefox
+    xpm remove firefox
+    xpm search firefox
+    xpm info firefox
+    xpm update
+    xpm upgrade
 
-Privilege: modifying commands need SUS ([SECURITY-ARCHITECTURE.md](SECURITY-ARCHITECTURE.md)); read commands are unprivileged.
+The exact command grammar and aliases must be specified and tested before release. The Xlin CLI (xlin) remains a separate system-management tool and must not grow package-management verbs.
 
-## 3. Integration with `xlin`
+## 2. Source strategy
 
-- `xlin` may show package facts only by calling a **read-only** XPM query interface (JSON output). Until that exists, `xlin` shows nothing about packages.
-- The `xlin` manual (running `xlin` with no arguments) has a section directing users to `xpm` for install, remove, search, information, update, upgrade and repositories, and says plainly whether `xpm` is available in that version. Any package-related command typed into `xlin` exits with code 2 and points to `xpm`.
-- `xpm` is a separate program, never linked into `xlin`: this keeps XPM's GPL obligations separate from the permissive Rust code.
-- XPM ships hooks, not `xlin`: if XlinOS needs post-install actions (for example reloading a service), the package declares them and XPM runs them.
-- XDE's future Store is a front end for XPM, never a parallel installer.
+- **Xlin Official:** native XlinOS components, system tools, drivers and services.
+- **Nixpkgs:** broad software coverage, especially CLI, developer tools, libraries and general applications.
+- **Flathub:** primary source for graphical desktop applications.
+- **Other approved sources:** evaluated selectively for specific gaps.
 
-## 4. Options for the implementation
+Nixpkgs and Flathub serve different purposes. Keep Flathub; do not replace it simply to add another source.
 
-| Option | For | Against | Status |
-|---|---|---|---|
-| A. Fork pacman (libalpm, makepkg), rename to `xpm`, rebrand (ADR-0001, PR #9) | mature solver, signing, hooks, proven; small effort | GPL-2.0-or-later: source must stay open, notices kept; carries pacman's format semantics; renaming does not remove authorship | **Proposed by the maintainer 2026-12-06** |
-| B. Write a new package manager in Rust | full control, memory safety | large, slow, high risk of dependency-solver and security bugs; against the "do not reinvent mature components" rule | Not recommended |
-| C. Wrap an existing manager under the `xpm` name | fastest | the wrapped tool's name and behaviour leak; hard to meet the "no foreign branding" rule | Not recommended |
+## 3. Architecture direction
 
-This document follows **A** as the working assumption because the maintainer proposed it, and flags U2 (separate repository or not) as open. If A is approved, ADR-0001's milestones X0 to X7 apply. The rename map, the `XBUILD`/`.xpkg.tar.zst` open points and the licence obligations (keep notices, mark changes, ship source) stay as written in the ADR.
+XPM should become a coordinator with backend adapters. The existing pacman-derived XPM engine may serve as the native Xlin package backend; it is not a replacement for Nix or Flatpak internals.
 
-## 5. Package format and repository requirements (proposed)
+Each backend must retain its native dependency, transaction and trust mechanisms. XPM is responsible for a consistent user experience, application identity resolution, compatibility checks, source selection, clear transaction previews, installed-backend ownership and useful diagnostics.
 
-- Signed packages and signed repository databases; an XlinOS keyring created offline by the maintainer (never by CI).
-- Reproducible packages (fixed timestamps and ordering) with recorded build info.
-- Every package records licence expression, source URL and checksum, to feed the SBOM and [LICENSING.md](LICENSING.md).
-- Atomic transactions with a rollback story (unresolved: snapshot method).
-- Version pinning for the base system in each XlinOS release.
+A reviewed architecture decision is required before implementation of the coordinator. Preserve the existing XPM source attribution, GPL-2.0-or-later obligations, format rename records and tests.
 
-## 6. Dependencies on other work
+## 4. Security and privilege
 
-XPM needs: the source-built base (X3) to be useful as the system's own manager; the SUS model (S1, S8) for privileged use; the XlinOS keyring (S10). Until then the live ISO is assembled with Arch's `pacstrap` at image build time only.
+- Xlin repository metadata/package lists and packages must be signed and verified by default.
+- Reject unsigned, altered, invalidly signed or unknown-signer Xlin packages and metadata. Never silently fall back to unsigned installation.
+- External sources have different trust systems; use and report each backend's own verification rather than pretending Xlin signatures authenticate them.
+- Read-only operations should be unprivileged. Modifying operations must use the approved XlinOS privilege path (sur/SUS/SUR).
+- Production signing keys are maintainer-controlled and created offline; CI uses throwaway keys only.
+- Test recovery, conflicts, interruption and transaction integrity before release.
 
-## 7. Acceptance criteria (for the first XPM milestone, not for Stage 0)
+## 5. Integration order
 
-1. The pinned upstream source builds in CI and its own test suite passes unmodified (ADR X1).
-2. After renaming, the test suite is still green and a search proves no upstream branding remains outside licence and attribution notices (ADR X2).
-3. `xpm install` of a signed test package works in a VM; an unsigned or tampered package is refused.
-4. The licence notice, the changed-files markers and the complete corresponding source are published with every binary.
+1. Finish native XPM integration with sur and a real XlinOS repository/keyring.
+2. Test signed install/remove/update workflows inside a booted XlinOS VM.
+3. Complete native dependency, conflict, upgrade, installed-state and recovery behavior.
+4. Define the coordinator/backend contract and application identity model.
+5. Add Flathub and Nixpkgs adapters one at a time, with XlinOS compatibility tests.
+6. Add other ecosystems only when a demonstrated need justifies them.
+
+See [XPM-PRODUCT-PLAN.md](XPM-PRODUCT-PLAN.md) for detailed responsibilities, resolution flow, gaming integration and current evidence gaps.
