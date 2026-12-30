@@ -33,6 +33,62 @@ fn unit(name: &str) -> String {
     }
 }
 
+/// The package manager runs in its own transient service: the helper's service has no network, and its
+/// time limit must not cut an installation in half.
+fn package_plan(action: &[&str], names: Option<&str>) -> Plan {
+    let mut args: Vec<String> = [
+        "--quiet",
+        "--wait",
+        "--pipe",
+        "--collect",
+        "--setenv=LC_ALL=C.UTF-8",
+        "--",
+        "/usr/lib/xpm/xpm",
+        "--noconfirm",
+        "--color",
+        "never",
+    ]
+    .iter()
+    .chain(action)
+    .map(|s| (*s).to_string())
+    .collect();
+    if let Some(names) = names {
+        args.push("--".to_string());
+        args.extend(names.split(',').map(str::to_string));
+    }
+    Plan {
+        tool: "systemd-run",
+        args,
+    }
+}
+
+/// The operations whose output is sent while they run.
+pub fn is_streaming(op: &Op) -> bool {
+    matches!(
+        op,
+        Op::PackageInstall(_) | Op::PackageRemove(_) | Op::PackageRefresh | Op::PackageUpgrade
+    )
+}
+
+/// Runs a package operation with its output going straight to `output`, and returns the exit code.
+pub fn run_streaming(op: &Op, output: std::os::fd::OwnedFd) -> Result<i32, String> {
+    let plan = plan(op);
+    let path = find_tool(plan.tool).ok_or_else(|| format!("{} is not installed", plan.tool))?;
+    let errors = output
+        .try_clone()
+        .map_err(|e| format!("cannot pass on the output: {e}"))?;
+    let status = Command::new(path)
+        .args(&plan.args)
+        .env_clear()
+        .env("PATH", "/usr/bin")
+        .stdin(Stdio::null())
+        .stdout(Stdio::from(output))
+        .stderr(Stdio::from(errors))
+        .status()
+        .map_err(|e| format!("cannot run {}: {e}", plan.tool))?;
+    Ok(status.code().unwrap_or(1))
+}
+
 /// The program and arguments for an operation. Pure, so it can be tested without running anything.
 pub fn plan(op: &Op) -> Plan {
     let owned = |items: &[&str]| items.iter().map(|s| (*s).to_string()).collect::<Vec<_>>();
@@ -85,6 +141,10 @@ pub fn plan(op: &Op) -> Plan {
             tool: "systemctl",
             args: owned(&["poweroff"]),
         },
+        Op::PackageInstall(names) => package_plan(&["-S", "--needed"], Some(names)),
+        Op::PackageRemove(names) => package_plan(&["-Rs"], Some(names)),
+        Op::PackageRefresh => package_plan(&["-Sy"], None),
+        Op::PackageUpgrade => package_plan(&["-Syu"], None),
         // No program: the helper reads and writes these itself (see `files`). `run` never gets here with them.
         Op::FileRead(_) | Op::FileWrite { .. } => Plan {
             tool: "",

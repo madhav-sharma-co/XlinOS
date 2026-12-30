@@ -9,7 +9,8 @@ StandardInput=socket
 StandardOutput=socket
 StandardError=journal
 SyslogIdentifier=xlin-privd
-RuntimeMaxSec=120
+# a package installation can take long; a silent caller is still dropped after 10 s by the helper itself
+RuntimeMaxSec=3600
 NoNewPrivileges=yes
 PrivateTmp=yes
 RestrictAddressFamilies=AF_UNIX

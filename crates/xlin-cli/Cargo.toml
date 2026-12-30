@@ -17,3 +17,7 @@ path = "src/main.rs"
 
 [dependencies]
 xlin-core = { path = "../xlin-core" }
+
+[[bin]]
+name = "xpm-front"
+path = "src/bin/xpm-front.rs"
