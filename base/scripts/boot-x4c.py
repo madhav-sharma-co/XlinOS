@@ -330,18 +330,27 @@ def file_tests(con):
     check("without SUR a system file cannot be written", out is not None and "RC_3" in out and "SUR" in out, repr(out))
     out = shell(con, "xpm update; echo RC_$?", 60)
     check("without a session xpm changes nothing", out is not None and "RC_3" in out and "SUS" in out, repr(out))
-    # package changes are on the SUS side. No package repository exists yet, so the newest thing to prove is
-    # that the change runs as root.
+    # package changes are on the SUS side. The disk carries a throwaway test repository (add-test-repo.sh).
     con.send("xlin sus login\n")
     ok = con.expect(r"SUS password: ", 30)
     con.send(SECRETS["sus_pw"] + "\n")
     out = shell(con, "xpm update; echo RC_$?", 90)
-    check("with SUS, xpm runs as root through the helper",
-          ok and out is not None and "no usable package repositories" in out and "RC_1" in out
-          and "unless you are root" not in out, repr(out))
+    check("with SUS, xpm reads the signed test repository as root through the helper",
+          ok and out is not None and "xlintest" in out and "RC_0" in out, repr(out))
+    out = shell(con, "xpm search hello; echo RC_$?", 60)
+    check("an ordinary user can search the repository",
+          out is not None and "xlintest/xpm-hello" in out and "RC_0" in out, repr(out))
+    out = shell(con, "xpm install xpm-hello --yes; echo RC_$?; cat /usr/share/xpm-hello/marker; xpm list", 120)
+    check("with SUS, a signed package installs on the installed system",
+          out is not None and "RC_0" in out and "hello from a signed package" in out and "xpm-hello 1.0-1" in out, repr(out))
     out = shell(con, "xpm install no-such-package --yes; echo RC_$?", 60)
-    check("xpm install stops with the reason when nothing can be found",
-          out is not None and "no usable package repositories" in out and "RC_1" in out, repr(out))
+    check("xpm install says when there is no such package",
+          out is not None and "target not found" in out and "RC_1" in out, repr(out))
+    out = shell(con, "xpm upgrade --yes; echo RC_$?", 90)
+    check("xpm upgrade finds nothing newer", out is not None and "Nothing to do" in out and "RC_0" in out, repr(out))
+    out = shell(con, "xpm remove xpm-hello --yes; echo RC_$?; test ! -e /usr/share/xpm-hello/marker && echo GONE_$((40+2))", 120)
+    check("with SUS, the package is removed again",
+          out is not None and "RC_0" in out and "GONE_42" in out, repr(out))
     out = shell(con, "xlin file replace %s /etc/hostname; echo RC_$?; xlin sus logout" % f, 60)
     check("SUS still cannot write a system file", out is not None and "RC_3" in out and "SUR" in out, repr(out))
     con.send("xlin sur login\n")

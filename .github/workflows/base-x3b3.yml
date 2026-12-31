@@ -597,6 +597,9 @@ jobs:
           # the installed disk must not use the fixed identifiers of the test images
           ! grep -qi '5d1f2a3c-0b7e-4c59-9a11-6f3b8e2d4a01' out8/ids.json
 
+      - name: Put a throwaway test repository on this test disk (it is not part of the USB image)
+        run: bash base/scripts/add-test-repo.sh "$PWD/out8/installed.img" "$PWD/out8/ids.json"
+
       - name: First boot, setup and login on the installed disk (5 boots, with the recovery console)
         shell: bash
         run: python3 base/scripts/boot-x4c.py "$PWD/out8/installed.img" "$PWD/x5-result" "$PWD/out8/recovery.key" | tee x5-summary.txt
