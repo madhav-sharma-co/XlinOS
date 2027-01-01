@@ -192,7 +192,8 @@ def save_png(monitor, path):
 
 def type_line(monitor, text):
     for ch in text:
-        monitor.sendall(("sendkey %s\n" % KEYS.get(ch, ch)).encode())
+        key = "shift-" + ch.lower() if ch.isupper() else KEYS.get(ch, ch)
+        monitor.sendall(("sendkey %s\n" % key).encode())
         time.sleep(0.15)
     monitor.sendall(b"sendkey ret\n")
 
@@ -287,7 +288,7 @@ def main():
             press(mon, key)
         time.sleep(5)
         gone = shell(ser, "pgrep -x xlin-desktop >/dev/null || echo gone_$((3+4))", "D3") or ""
-        check("Log out in the menu closes the desktop", "gone_7" in gone, repr(gone[-200:]))
+        check("Log out in the menu closes the desktop", "up_5" in running and "gone_7" in gone, repr(gone[-200:]))
         ser.sendall(b"xlin system shutdown\n")
         try:
             proc.wait(timeout=300)
