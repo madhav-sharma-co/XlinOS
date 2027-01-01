@@ -167,6 +167,10 @@ CI builds the base under `/opt`, where the runner's default access list overrode
 * `/usr/bin/xpm` takes plain words (`search`, `info`, `list`, `install`, `remove`, `update`, `upgrade`); the package manager itself is `/usr/lib/xpm/xpm`. The boot test installs and removes a signed test package on an installed disk; that disk alone gets a throwaway repository and key (`scripts/add-test-repo.sh`). A change needs an active SUS (or SUR) session: `xlin-privd` runs it as root in its own transient service and sends the output back. Install, remove and upgrade first show what is affected and ask.
 * **Nothing can be installed yet:** there is no XlinOS package repository or signing key. CI proves a signed install inside the build tree, and on the installed system that the change reaches `xpm` as root; an install on an installed system has not been tested. `pinentry` is not included, so keys with a passphrase cannot be used on XlinOS.
 
+## X6a specifics (desktop: screen, keyboard and mouse)
+
+`build-x6a.sh` adds Wayland, wayland-protocols, libdrm, libdisplay-info, pixman, xkeyboard-config, libxkbcommon, libevdev, mtdev, libinput, libseat (through systemd-logind) and wlroots, all unchanged, with their licence files under `/usr/share/licenses`. The processor does the drawing (pixman); OpenGL (Mesa) and X11 programs are not included. `scripts/test-x6a.sh` runs wlroots' example compositor with a screen in memory. Nothing starts on a real screen yet: that is the next step.
+
 ## Licensing
 
 Scripts are tagged `GPL-3.0-or-later` like the other repository scripts. The commands are taken from the LFS book, whose instructions are published under the MIT licence. The packages that are built keep their own licences.

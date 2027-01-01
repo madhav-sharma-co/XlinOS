@@ -569,6 +569,9 @@ jobs:
           chmod +x x4b-bin/xpm-front
           BIN_DIR="$PWD/x4b-bin" bash base/build-x4j.sh
 
+      - name: Add the screen, keyboard and mouse libraries for the desktop (X6a)
+        run: bash base/build-x6a.sh
+
       - name: List what carries extra rights in the base
         run: sudo python3 -I base/scripts/security-audit.py "$LFS"
 
