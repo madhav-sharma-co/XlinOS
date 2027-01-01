@@ -1,0 +1,3 @@
+# XlinOS desktop. The processor draws the screen; no OpenGL is installed yet.
+WLR_RENDERER=pixman
+XKB_DEFAULT_LAYOUT=us

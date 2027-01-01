@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- XlinOS desktop: keys and mouse. Copy to ~/.config/xlin-desktop/ to change it for one user. -->
+<xlin_config>
+  <core><gap>6</gap></core>
+  <theme>
+    <font><name>DejaVu Sans</name><size>11</size></font>
+    <cornerRadius>8</cornerRadius>
+  </theme>
+  <keyboard>
+    <default />
+    <keybind key="W-space"><action name="ShowMenu" menu="root-menu" /></keybind>
+  </keyboard>
+  <mouse><default /></mouse>
+</xlin_config>

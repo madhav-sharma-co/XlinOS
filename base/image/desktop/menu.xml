@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- XlinOS desktop: the menu opened by a right click on the desktop or with the Windows key and space. -->
+<xlin_menu>
+  <menu id="root-menu" label="XlinOS">
+    <separator label="XlinOS" />
+    <item label="Reload desktop"><action name="Reconfigure" /></item>
+    <item label="Log out"><action name="Exit" /></item>
+  </menu>
+</xlin_menu>

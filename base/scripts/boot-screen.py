@@ -17,10 +17,12 @@ import secrets
 import shutil
 import socket
 import string
+import struct
 import subprocess
 import sys
 import threading
 import time
+import zlib
 
 disk, outdir = sys.argv[1], sys.argv[2]
 work = os.path.join(outdir, "screen-work")
@@ -158,9 +160,39 @@ def settle_screen(monitor, quiet, limit):
     return last
 
 
+KEYS = {" ": "spc", "-": "minus", ">": "shift-dot", "&": "shift-7"}  # characters QEMU names differently
+MENU_COLOUR = bytes((0x1c, 0x22, 0x30))  # menu.items.bg.color of the XlinOS desktop
+
+
+def press(monitor, key, wait=1.0):
+    monitor.sendall(("sendkey %s\n" % key).encode())
+    time.sleep(wait)
+
+
+def menu_pixels(picture):
+    return sum(1 for i in range(0, len(picture) - 2, 3) if picture[i:i + 3] == MENU_COLOUR)
+
+
+def save_png(monitor, path):
+    """Keep the virtual screen as a picture among the test results (no passwords are ever on it)."""
+    picture = screen(monitor)
+    if not picture:
+        return
+    with open(shot, "rb") as f:
+        width, height = (int(n) for n in re.match(rb"P6\s+(\d+)\s+(\d+)", f.read(64)).groups())
+    rows = b"".join(b"\0" + picture[y * width * 3:(y + 1) * width * 3] for y in range(height))
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+    with open(path, "wb") as f:
+        f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+                + chunk(b"IDAT", zlib.compress(rows, 9)) + chunk(b"IEND", b""))
+
+
 def type_line(monitor, text):
     for ch in text:
-        monitor.sendall(("sendkey %s\n" % ch).encode())
+        monitor.sendall(("sendkey %s\n" % KEYS.get(ch, ch)).encode())
         time.sleep(0.15)
     monitor.sendall(b"sendkey ret\n")
 
@@ -188,7 +220,7 @@ def main():
 
     proc = subprocess.Popen([
         "qemu-system-x86_64", "-machine", "q35,accel=" + accel, "-cpu", "max", "-smp", "2", "-m", "4096",
-        "-no-reboot", "-display", "none",
+        "-no-reboot", "-display", "none", "-vga", "virtio",
         "-monitor", "unix:%s,server=on,wait=off" % monitor_path,
         "-drive", "if=pflash,format=raw,readonly=on,file=" + code,
         "-drive", "if=pflash,format=raw,file=" + vars_img,
@@ -238,6 +270,24 @@ def main():
         ser.sendall((sur_pw + "\n").encode())
         out = shell(ser, "xlin prompt", "A2") or ""
         check("the SUR password typed on the keyboard works", ok and "!" in out.replace("xlin prompt", ""), repr(out[-200:]))
+        # the desktop, started the way a person would: sign in on the screen and type its name
+        for line in (name, login_pw, "xlin-desktop -V >wm 2>&1"):
+            type_line(mon, line)
+            settle_screen(mon, quiet=3, limit=60)
+        time.sleep(10)
+        running = shell(ser, "pgrep -x xlin-desktop >/dev/null && echo up_$((2+3))", "D1") or ""
+        log = "" if "up_5" in running else (shell(ser, "tail -n 25 wm", "D2") or "")
+        check("the desktop starts on the screen", "up_5" in running, repr(log[-1500:]))
+        press(mon, "meta_l-spc", 3)
+        pixels = menu_pixels(settle_screen(mon, quiet=3, limit=60))
+        save_png(mon, os.path.join(outdir, "desktop.png"))
+        check("the XlinOS menu is drawn on the screen", pixels > 4000,
+              "%d pixels of the menu colour" % pixels)
+        for key in ("down", "down", "ret"):  # Log out is the second entry
+            press(mon, key)
+        time.sleep(5)
+        gone = shell(ser, "pgrep -x xlin-desktop >/dev/null || echo gone_$((3+4))", "D3") or ""
+        check("Log out in the menu closes the desktop", "gone_7" in gone, repr(gone[-200:]))
         ser.sendall(b"xlin system shutdown\n")
         try:
             proc.wait(timeout=300)

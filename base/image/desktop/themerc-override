@@ -1,0 +1,26 @@
+# XlinOS desktop colours
+border.width: 1
+padding.height: 6
+window.active.border.color: #3b82f6
+window.inactive.border.color: #2a3040
+window.active.title.bg.color: #1c2230
+window.inactive.title.bg.color: #151a24
+window.active.label.text.color: #f2f4f8
+window.inactive.label.text.color: #8a93a6
+window.active.button.unpressed.image.color: #f2f4f8
+window.inactive.button.unpressed.image.color: #8a93a6
+menu.border.width: 1
+menu.border.color: #2a3040
+menu.items.bg.color: #1c2230
+menu.items.text.color: #f2f4f8
+menu.items.active.bg.color: #3b82f6
+menu.items.active.text.color: #ffffff
+menu.items.padding.x: 14
+menu.items.padding.y: 8
+menu.width.min: 220
+menu.separator.color: #3a4256
+menu.title.bg.color: #1c2230
+menu.title.text.color: #8a93a6
+osd.bg.color: #1c2230
+osd.border.color: #2a3040
+osd.label.text.color: #f2f4f8
