@@ -113,7 +113,7 @@ Commands follow the book. Changes are marked `XLINOS:` in the scripts. Current o
 * Shadow is rebuilt from the same 4.20.2 source as LFS 8.30 (already pinned) with `--with-libpam`; BLFS names 4.20.4 but nothing in this build needs it. `login` and `passwd` must link `libpam`, or the build fails.
 * No `nullok` in any PAM file: an account with an empty password cannot log in. `/etc/pam.d/other` denies programs without their own file. The root account stays locked.
 * The CI image self-test checks PAM through `libpam` (right password accepted, wrong, empty and locked refused, unknown service refused, root refused) with a throwaway account whose random password is passed over standard input and never printed.
-* Not done: package test suites, `pam_systemd` (systemd is built without PAM), faillock policy (X4b), the Linux-PAM SHA-256 pin (trust on first use until a maintainer pins the value CI lists).
+* Not done: package test suites, faillock policy (X4b), the Linux-PAM SHA-256 pin (trust on first use until a maintainer pins the value CI lists).
 
 
 ## X3c specifics
@@ -170,6 +170,14 @@ CI builds the base under `/opt`, where the runner's default access list overrode
 ## X6a specifics (desktop: screen, keyboard and mouse)
 
 `build-x6a.sh` adds Wayland, wayland-protocols, libdrm, libdisplay-info, pixman, xkeyboard-config, libxkbcommon, libevdev, mtdev, libinput, libseat (through systemd-logind) and wlroots, all unchanged, with their licence files under `/usr/share/licenses`. The processor does the drawing (pixman); OpenGL (Mesa) and X11 programs are not included. `scripts/test-x6a.sh` runs wlroots' example compositor with a screen in memory. Nothing starts on a real screen yet: that is the next step.
+
+## X6b specifics (desktop: text and windows)
+
+`build-x6b.sh` adds libxml2, glib, libpng, freetype, fontconfig, fribidi, harfbuzz, cairo, pango, the DejaVu fonts and the window manager: labwc, installed as `xlin-desktop` with its configuration folder and shown names changed (notice under `/usr/share/licenses/xlin-desktop`). XlinOS's settings are in `image/desktop`, installed to `/etc/xdg/xlin-desktop`. Start it on the console with `xlin-desktop`; Windows key and space, or a right click, opens the menu. `boot-screen.py` starts it on a virtual screen and keeps a picture (`desktop.png`). There is no status bar, run bar, wallpaper, graphical program or graphical login yet.
+
+## X6c specifics (login sessions)
+
+The base's first systemd build has no PAM support, because Linux-PAM comes later. `build-x6c.sh` builds the same pinned systemd again with it and adds `pam_loginuid` and `pam_systemd` to `system-session`, so that a login gets a session, a runtime folder and, on the screen, access to the display and input devices. Which services are switched on is kept as it was.
 
 ## Licensing
 
