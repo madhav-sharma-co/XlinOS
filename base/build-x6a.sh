@@ -25,9 +25,10 @@ get() {  # get NAME SHA512-or-SHA256 PATH: download, check, unpack into $LFS/bui
   sudo tar -xf "$file" -C "$LFS/build/x6a/$1" --strip-components=1 --no-same-owner
 }
 # The hardware name lists come with X4h. A graphics build (X7) runs this step straight after X4a, without them.
-if ! sudo test -s "$LFS/usr/share/hwdata/pnp.ids"; then
+with_hwdata=
+if ! sudo test -e "$LFS/usr/share/pkgconfig/hwdata.pc"; then
+  with_hwdata=1
   get hwdata 0b0508d1f17014aeb216f1cab9216f1377fd7c211ac94e0498c234e1e4a468d5 main/h/hwdata/hwdata_0.411.orig.tar.gz
-  sudo install -Dm644 "$LFS/build/x6a/hwdata/pnp.ids" "$LFS/usr/share/hwdata/pnp.ids"
 fi
 get wayland 50861b0c40cedec5f31b49ff1e99fc135a299fa4a8e2ff50ff4bac3f42e2f3f7be38271929fd2f6e58d83d5df516f643946ceba7937cc199581487c082c7ec31 main/w/wayland/wayland_1.26.0.orig.tar.xz
 get wayland-protocols c6f58586c4e3046fb545f31959eb662426ddf94cab627a136bec905c3a1c75087ed2850d49e44964241a9158a3559ad02607647a19fb5f1c1fb254160b04806c main/w/wayland-protocols/wayland-protocols_1.49.orig.tar.xz
@@ -45,6 +46,11 @@ get wlroots 0103d558b0cbcaaa527778f827da73a5baa1061c21de7b693766101703d07fc58dca
 sudo install -m755 "$here/scripts/x6a-compile.sh" "$LFS/build/x6a/compile.sh"
 sudo install -m755 "$here/scripts/test-x6a.sh" "$LFS/build/x6a/test.sh"
 mount_kernfs
+if [ -n "$with_hwdata" ]; then
+  run_in_chroot -euc 'cd /build/x6a/hwdata
+    ./configure --prefix=/usr --disable-blacklist
+    make install'
+fi
 run_in_chroot /build/x6a/compile.sh /build/x6a /usr /etc /var
 run_in_chroot -euc 'ldconfig
   /build/x6a/test.sh /build/x6a/wlroots/tinywl/tinywl.c'
