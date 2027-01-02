@@ -1,0 +1,6 @@
+# XlinOS settings of the power-on screen. Change settings in /etc/plymouth/plymouthd.conf instead of here.
+[Daemon]
+Theme=xlinos
+ShowDelay=0
+DeviceTimeout=8
+UseSimpledrm=1

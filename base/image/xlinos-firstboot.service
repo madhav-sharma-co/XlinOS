@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 [Unit]
 Description=XlinOS first-boot setup (creates sur and the first administrator)
-After=local-fs.target systemd-tmpfiles-setup.service
+After=local-fs.target systemd-tmpfiles-setup.service plymouth-start.service
 # Skipped once the setup is done. Also skipped for the CI self-test boots (which create their own accounts).
 ConditionPathExists=!/var/lib/xlinos/firstboot-done
 ConditionKernelCommandLine=!xlinos.selftest
@@ -10,6 +10,8 @@ ConditionKernelCommandLine=!xlinos.selftest
 [Service]
 Type=oneshot
 RemainAfterExit=yes
+# the setup asks its questions on the screen: take the power-on picture away first
+ExecStartPre=-/usr/bin/plymouth quit
 ExecStart=/usr/lib/xlin/xlin-firstboot
 StandardInput=tty-force
 StandardOutput=tty
