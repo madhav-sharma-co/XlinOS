@@ -179,6 +179,10 @@ CI builds the base under `/opt`, where the runner's default access list overrode
 
 The base's first systemd build has no PAM support, because Linux-PAM comes later. `build-x6c.sh` builds the same pinned systemd again with it and adds `pam_loginuid` and `pam_systemd` to `system-session`, so that a login gets a session, a runtime folder and, on the screen, access to the display and input devices. Which services are switched on is kept as it was.
 
+## X6d specifics (logo at power on and off)
+
+`build-x6d.sh` builds Plymouth (pinned upstream archive, no text or GTK support) and installs XlinOS's own theme from `image/splash`: the X of the logo on black with a turning ring in the logo's blue. It is shown only when the boot entry has the word `splash`. The installer adds it, with `quiet`, to the normal entry of a computer with a screen; the recovery, serial-console and installer entries are unchanged, and the USB installer shows no logo. The first-boot setup closes the picture before it asks its questions. `boot-screen.py` looks for the logo at power off and at the next power on and keeps both pictures (`splash-shutdown.png`, `splash-boot.png`). The logo itself belongs to Axion Co. (see `image/splash/NOTICE`).
+
 ## Licensing
 
 Scripts are tagged `GPL-3.0-or-later` like the other repository scripts. The commands are taken from the LFS book, whose instructions are published under the MIT licence. The packages that are built keep their own licences.

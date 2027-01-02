@@ -165,6 +165,29 @@ MENU_COLOUR = bytes((0x1c, 0x22, 0x30))  # menu.items.bg.color of XDE
 BAR_COLOUR = bytes((0x15, 0x1a, 0x24))  # the status bar of xde-shell
 
 
+def logo_pixels(picture):
+    """Pixels of the logo's bright blue; a text console has none."""
+    return sum(1 for i in range(0, len(picture) - 2, 3)
+               if picture[i + 2] > 200 and picture[i] < 90 and picture[i + 2] - picture[i + 1] > 60)
+
+
+def watch_for_logo(monitor, png, proc, limit, until=None):
+    """Look at the screen several times a second until the logo is there; keep that picture."""
+    end = time.time() + limit
+    while time.time() < end and proc.poll() is None:
+        try:
+            picture = screen(monitor)
+        except OSError:
+            return False
+        if picture and logo_pixels(picture[:]) > 1500:
+            save_png(monitor, png)
+            return True
+        if until and re.compile(until).search(buf, pos):
+            return False
+        time.sleep(0.1)
+    return False
+
+
 def press(monitor, key, wait=1.0):
     monitor.sendall(("sendkey %s\n" % key).encode())
     time.sleep(wait)
@@ -220,7 +243,7 @@ def main():
         secrets_used[key] = "".join(secrets.choice(alphabet) for _ in range(14))
     sur_pw, login_pw, sus_pw = (secrets_used[k] for k in ("sur_pw", "login_pw", "sus_pw"))
 
-    proc = subprocess.Popen([
+    command = [
         "qemu-system-x86_64", "-machine", "q35,accel=" + accel, "-cpu", "max", "-smp", "2", "-m", "4096",
         "-no-reboot", "-display", "none", "-vga", "virtio",
         "-monitor", "unix:%s,server=on,wait=off" % monitor_path,
@@ -229,15 +252,23 @@ def main():
         "-drive", "if=none,id=d0,file=%s,format=raw" % run_img, "-device", "virtio-blk-pci,drive=d0",
         "-netdev", "user,id=n0", "-device", "virtio-net-pci,netdev=n0", "-device", "virtio-rng-pci",
         "-serial", "unix:%s,server=on,wait=off" % serial_path,
-    ])
-    try:
-        ser = connect(serial_path)
-        mon = connect(monitor_path)
-        threading.Thread(target=read_serial, args=(ser,), daemon=True).start()
-        threading.Thread(target=drain, args=(mon,), daemon=True).start()
+    ]
 
-        check("the kernel starts (serial messages)", expect(r"Run /usr/lib/systemd/systemd as init", 600))
-        time.sleep(40)  # userspace start before the setup can be on screen
+    def start():
+        for path in (serial_path, monitor_path):
+            if os.path.exists(path):
+                os.unlink(path)
+        machine = subprocess.Popen(command)
+        serial, monitor = connect(serial_path), connect(monitor_path)
+        threading.Thread(target=read_serial, args=(serial,), daemon=True).start()
+        threading.Thread(target=drain, args=(monitor,), daemon=True).start()
+        return machine, serial, monitor
+
+    proc = None
+    try:
+        proc, ser, mon = start()
+        # the normal entry starts quietly, so the screen, not the serial port, shows how far it is
+        time.sleep(60)
         picture = settle_screen(mon, quiet=10, limit=600)
         check("something is drawn on the screen", bool(picture) and len(set(picture[::97])) > 1)
         check("no login prompt on the serial port before the setup is done", not re.search(r"login: ", buf))
@@ -293,13 +324,25 @@ def main():
         gone = shell(ser, "pgrep -x xde >/dev/null || pgrep -x xde-shell >/dev/null || echo gone_$((3+4))", "D3") or ""
         check("Log out in the menu closes the desktop", "up_5" in running and "gone_7" in gone, repr(gone[-200:]))
         ser.sendall(b"xlin system shutdown\n")
+        seen = watch_for_logo(mon, os.path.join(outdir, "splash-shutdown.png"), proc, 300)
+        check("the XlinOS logo is on the screen while the computer powers off", seen)
         try:
             proc.wait(timeout=300)
             check("the machine shuts down", True)
         except subprocess.TimeoutExpired:
             check("the machine shuts down", False)
+            proc.kill()
+            proc.wait()
+        # started again: the setup is done, so the logo stays until the sign-in prompt
+        proc, ser, mon = start()
+        seen = watch_for_logo(mon, os.path.join(outdir, "splash-boot.png"), proc, 600, until=r"xlinos login: ")
+        check("the XlinOS logo is on the screen while the computer powers on", seen)
+        check("after the logo the sign-in prompt appears", expect(r"xlinos login: ", 420))
+        time.sleep(5)
+        after = settle_screen(mon, quiet=3, limit=60)
+        check("the logo makes way for the sign-in screen", bool(after) and logo_pixels(after) < 100)
     finally:
-        if proc.poll() is None:
+        if proc is not None and proc.poll() is None:
             proc.kill()
             proc.wait()
 

@@ -577,6 +577,8 @@ jobs:
 
       - name: Give sign-ins a session, by building systemd again with PAM (X6c)
         run: bash base/build-x6c.sh
+      - name: Add the XlinOS logo for power on and off (X6d)
+        run: bash base/build-x6d.sh
 
       - name: List what carries extra rights in the base
         run: sudo python3 -I base/scripts/security-audit.py "$LFS"
@@ -650,7 +652,7 @@ jobs:
         if: always()
         run: |
           mkdir -p result
-          cp -f x5-result/firstboot-serial.log x5-result/screen-serial.log x5-result/usb-serial.log x5-result/desktop.png result/ 2>/dev/null || true
+          cp -f x5-result/firstboot-serial.log x5-result/screen-serial.log x5-result/usb-serial.log x5-result/desktop.png x5-result/splash-boot.png x5-result/splash-shutdown.png result/ 2>/dev/null || true
           { echo '### XlinOS Wi-Fi (simulated radios)'; grep -E '^XLINOS-WIFI:' x5-wifi.txt 2>/dev/null; } >>"$GITHUB_STEP_SUMMARY"
           { echo '### XlinOS installer USB stick'; grep -E '^XLINOS-USB:' x5-usb.txt 2>/dev/null; } >>"$GITHUB_STEP_SUMMARY"
           { echo '### XlinOS installed disk, screen and keyboard'; grep -E '^XLINOS-SCREEN:' x5-screen.txt 2>/dev/null; } >>"$GITHUB_STEP_SUMMARY"
