@@ -5,8 +5,9 @@
 # Runs inside the build chroot:
 #   x6b-compile.sh SRC PREFIX SYSCONFDIR LOCALSTATEDIR
 # SRC holds one unpacked source tree per name below. build-x6b.sh fetches and verifies them.
-# The window manager is labwc (GPL-2.0-only), changed here so that it is installed and shows as XlinOS's own
-# "xlin-desktop"; its licence and a notice saying so are kept under PREFIX/share/licenses/xlin-desktop.
+# The window manager is labwc (GPL-2.0-only), changed here so that it is installed and shows as "xde", the Xlin
+# Desktop Environment; its licence and a notice saying so are kept under PREFIX/share/licenses/xde. SRC/xde-shell
+# is XlinOS's own wallpaper and status bar (desktop/xde-shell).
 set -euo pipefail
 src=$1 prefix=$2 etc=$3 var=$4
 
@@ -55,22 +56,25 @@ keep_licences fonts fonts-dejavu
 fc-cache -f
 
 wm=$src/labwc
-rename "$wm/meson.build" '  meson.project_name(),' "  'xlin-desktop',"
-rename "$wm/src/common/dir.c" '"labwc"' '"xlin-desktop"'
-rename "$wm/src/main.c" 'Usage: labwc [options...]' 'Usage: xlin-desktop [options...]'
-rename "$wm/src/main.c" 'printf("labwc %s (' 'printf("xlin-desktop %s ('
+rename "$wm/meson.build" '  meson.project_name(),' "  'xde',"
+rename "$wm/src/common/dir.c" '"labwc"' '"xde"'
+rename "$wm/src/main.c" 'Usage: labwc [options...]' 'Usage: xde [options...]'
+rename "$wm/src/main.c" 'printf("labwc %s (' 'printf("xde %s ('
 rename "$wm/src/main.c" '"labwc - %o"' '"XlinOS - %o"'
 rename "$wm/src/config/rcxml.c" '".labwc_config"' '".xlin_config"'
-rename "$wm/src/config/session.c" '"labwc:wlroots"' '"XlinOS:wlroots"'
-rename "$wm/src/server.c" 'WLR_RENDERER=pixman labwc' 'WLR_RENDERER=pixman xlin-desktop'
+rename "$wm/src/config/session.c" '"labwc:wlroots"' '"XDE:wlroots"'
+rename "$wm/src/server.c" 'WLR_RENDERER=pixman labwc' 'WLR_RENDERER=pixman xde'
 build labwc -Dman-pages=disabled -Dxwayland=disabled -Dsvg=disabled -Dicon=disabled -Dlabnag=disabled \
   -Dnls=disabled -Dsystemd-session=disabled
-keep_licences labwc xlin-desktop
+keep_licences labwc xde
 rm -rf "$prefix/share/wayland-sessions/labwc.desktop" "$prefix/share/xdg-desktop-portal/labwc-portals.conf" \
   "$prefix/share/icons/hicolor/scalable/apps/labwc.svg" \
   "$prefix/share/icons/hicolor/scalable/apps/labwc-symbolic.svg" "$prefix/share/doc/labwc"
-cat >"$prefix/share/licenses/xlin-desktop/NOTICE" <<'N'
-xlin-desktop is built from labwc 0.20.1 (https://github.com/labwc/labwc), GPL-2.0-only, changed by Axion Co.:
+cat >"$prefix/share/licenses/xde/NOTICE" <<'N'
+xde is built from labwc 0.20.1 (https://github.com/labwc/labwc), GPL-2.0-only, changed by Axion Co.:
 the program, configuration folder and the names it shows are XlinOS's. The changes are the "rename" lines of
 base/scripts/x6b-compile.sh in the XlinOS repository; that script and the upstream archive make up the source.
 N
+
+bash "$src/xde-shell/build.sh" "$wm/protocols/wlr-layer-shell-unstable-v1.xml" "$src/xde-shell/xde-shell"
+install -Dm755 "$src/xde-shell/xde-shell" "$prefix/bin/xde-shell"

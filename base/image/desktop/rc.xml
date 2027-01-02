@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- XlinOS desktop: keys and mouse. Copy to ~/.config/xlin-desktop/ to change it for one user. -->
+<!-- XDE, the Xlin Desktop Environment: keys and mouse. Copy to ~/.config/xde/ to change it for one user. -->
 <xlin_config>
   <core><gap>6</gap></core>
   <theme>

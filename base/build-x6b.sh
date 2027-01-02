@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-FileCopyrightText: 2026 Axion Co.
 # SPDX-License-Identifier: GPL-3.0-or-later
-# XlinOS base, step X6b: the libraries that draw text, a font and the desktop's window manager (xlin-desktop, built
-# from labwc) with XlinOS's settings. Run on top of the X6a result:
+# XlinOS base, step X6b: the libraries that draw text, a font and XDE, the Xlin Desktop Environment: its window manager (xde,
+# built from labwc), XlinOS's own wallpaper and status bar (xde-shell) and settings. Run on top of the X6a result:
 #   LFS=/dir/with/the/X6a/result  base/build-x6b.sh        (normal user with sudo)
 # The sources are the unchanged upstream archives from Ubuntu's package archive, checked against the checksum of
 # the files that matched Ubuntu's signed index; the ready-made font is the DejaVu project's own release.
@@ -37,12 +37,13 @@ get labwc 1fa084af19e62fdbf66c52a289e90a0c8e6b0c5c123b08bf149392d2f35272a89a6ceb
 get fonts fa9ca4d13871dd122f61258a80d01751d603b4d3ee14095d65453b4e846e17d7 \
   https://github.com/dejavu-fonts/dejavu-fonts/releases/download/version_2_37/dejavu-fonts-ttf-2.37.tar.bz2
 
+sudo cp -r "$here/../desktop/xde-shell" "$LFS/build/x6b/xde-shell"
 sudo install -m755 "$here/scripts/x6b-compile.sh" "$LFS/build/x6b/compile.sh"
 sudo install -m755 "$here/scripts/test-x6b.sh" "$LFS/build/x6b/test.sh"
 mount_kernfs
 run_in_chroot /build/x6b/compile.sh /build/x6b /usr /etc /var
-sudo install -d -m755 "$LFS/etc/xdg/xlin-desktop"
-sudo install -m644 "$here"/image/desktop/* "$LFS/etc/xdg/xlin-desktop/"
+sudo install -d -m755 "$LFS/etc/xdg/xde"
+sudo install -m644 "$here"/image/desktop/* "$LFS/etc/xdg/xde/"
 run_in_chroot -euc 'ldconfig
   /build/x6b/test.sh'
 echo "x6b=complete" | sudo tee -a "$LFS/.xlinos-x3b/BUILD-INFO" >/dev/null

@@ -1,0 +1,2 @@
+# XDE starts these with the desktop: the wallpaper and the status bar.
+xde-shell >/dev/null 2>&1 &
