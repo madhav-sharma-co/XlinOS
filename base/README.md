@@ -183,6 +183,10 @@ The base's first systemd build has no PAM support, because Linux-PAM comes later
 
 `build-x6d.sh` builds Plymouth (pinned upstream archive, no text or GTK support) and installs XlinOS's own theme from `image/splash`: the X of the logo on black with a turning ring in the logo's blue. It is shown only when the boot entry has the word `splash`. The installer adds it, with `quiet`, to the normal entry of a computer with a screen; the recovery, serial-console and installer entries are unchanged, and the USB installer shows no logo. The first-boot setup closes the picture before it asks its questions. `boot-screen.py` looks for the logo at power off and at the next power on and keeps both pictures (`splash-shutdown.png`, `splash-boot.png`). The logo itself belongs to Axion Co. (see `image/splash/NOTICE`).
 
+## X7 specifics (graphics drivers)
+
+The first layer under XDE. `build-x7a.sh` builds the X11 client libraries, CMake, LLVM with Clang and the SPIR-V tools; `build-x7b.sh` builds Mesa with the drivers for Intel graphics, virtual machines (virgl) and drawing by the processor (llvmpipe). Sources and checksums are in `x7a-sources.list` and `x7b-sources.list`; the choices follow Beyond Linux From Scratch. Both take long, so CI keeps their files as cached layers (`scripts/x7-layer.sh`), and `build-x7.sh` unpacks the part the installed system needs and tests that Mesa draws with llvmpipe. Not included: AMD and NVIDIA drivers, Vulkan, video decoding, Xwayland. The present desktop still draws with the processor; the drivers are for the next desktop layers. Only the llvmpipe driver is run in CI; the Intel and virgl drivers are built but untested.
+
 ## Licensing
 
 Scripts are tagged `GPL-3.0-or-later` like the other repository scripts. The commands are taken from the LFS book, whose instructions are published under the MIT licence. The packages that are built keep their own licences.

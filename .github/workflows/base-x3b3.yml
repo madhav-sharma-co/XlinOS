@@ -325,6 +325,111 @@ jobs:
           path: x4b-bin
           retention-days: 3
 
+  x7a:
+    name: X7a result (X11 libraries, CMake, LLVM; cached or rebuilt)
+    needs: x4a
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Look for a cached result
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: outx7a/x7a-layer.tar.zst
+          key: x7a-layer-${{ hashFiles('base/upstream/**', 'base/x3a-sources.list', 'base/x3b1-sources.list', 'base/build-x3b1.sh', 'base/scripts/chroot-host.sh', 'base/scripts/chroot-common.sh', 'base/scripts/in-chroot-x3b1.sh', 'base/scripts/stages-ch7.sh', 'base/scripts/stages-ch8a.sh', 'base/scripts/stages-ch8b.sh', 'base/scripts/fetch-sources.sh', 'base/build-x3a.sh', 'base/scripts/common.sh', 'base/scripts/stages-ch5.sh', 'base/scripts/stages-ch6.sh', 'base/x3b2-sources.list', 'base/build-x3b2.sh', 'base/scripts/in-chroot-x3b2.sh', 'base/scripts/stages-ch8c.sh', 'base/scripts/stages-ch8d.sh', 'base/build-x4a.sh', 'base/scripts/in-chroot-x4a.sh', 'base/scripts/stages-x4a.sh', 'base/scripts/fetch-extra-sources.sh', 'base/x4a-extra-sources.txt', 'base/build-x6a.sh', 'base/scripts/x6a-compile.sh', 'base/scripts/test-x6a.sh', 'base/build-x7a.sh', 'base/scripts/x7a-compile.sh', 'base/scripts/x7-fetch.sh', 'base/scripts/x7-layer.sh', 'base/x7a-sources.list') }}
+
+      - name: Restore the X4a result
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: out7/xlinos-x4a-rootfs.tar.zst
+          key: x4a-result-${{ hashFiles('base/upstream/**', 'base/x3a-sources.list', 'base/x3b1-sources.list', 'base/build-x3b1.sh', 'base/scripts/chroot-host.sh', 'base/scripts/chroot-common.sh', 'base/scripts/in-chroot-x3b1.sh', 'base/scripts/stages-ch7.sh', 'base/scripts/stages-ch8a.sh', 'base/scripts/stages-ch8b.sh', 'base/scripts/fetch-sources.sh', 'base/build-x3a.sh', 'base/scripts/common.sh', 'base/scripts/stages-ch5.sh', 'base/scripts/stages-ch6.sh', 'base/x3b2-sources.list', 'base/build-x3b2.sh', 'base/scripts/in-chroot-x3b2.sh', 'base/scripts/stages-ch8c.sh', 'base/scripts/stages-ch8d.sh', 'base/build-x4a.sh', 'base/scripts/in-chroot-x4a.sh', 'base/scripts/stages-x4a.sh', 'base/scripts/fetch-extra-sources.sh', 'base/x4a-extra-sources.txt') }}
+          fail-on-cache-miss: true
+
+      - name: Unpack the X4a result and add the screen libraries (X6a)
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends curl zstd
+          sudo mkdir -p "$LFS"
+          # /opt on the runner has a default access list that overrides the umask (all files writable by everyone)
+          sudo setfacl -b -k "$LFS"; sudo chmod 755 "$LFS"
+          zstd -dc out7/xlinos-x4a-rootfs.tar.zst | sudo tar -x -p --numeric-owner -C "$LFS"
+          sudo chown "$(id -u):$(id -g)" "$LFS"
+          rm -f out7/xlinos-x4a-rootfs.tar.zst
+          bash base/build-x6a.sh
+          df -h "$LFS"
+
+      - name: Build X7a
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          touch /tmp/x7-stamp; sleep 1
+          bash base/build-x7a.sh
+          mkdir -p outx7a
+          bash base/scripts/x7-layer.sh files /tmp/x7-stamp >/tmp/x7a.list
+          bash base/scripts/x7-layer.sh pack /tmp/x7a.list outx7a/x7a-layer.tar.zst
+
+  x7b:
+    name: X7b result (graphics drivers; cached or rebuilt)
+    needs: x7a
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Look for a cached result
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: outx7/x7-layer.tar.zst
+          key: x7-layer-${{ hashFiles('base/upstream/**', 'base/x3a-sources.list', 'base/x3b1-sources.list', 'base/build-x3b1.sh', 'base/scripts/chroot-host.sh', 'base/scripts/chroot-common.sh', 'base/scripts/in-chroot-x3b1.sh', 'base/scripts/stages-ch7.sh', 'base/scripts/stages-ch8a.sh', 'base/scripts/stages-ch8b.sh', 'base/scripts/fetch-sources.sh', 'base/build-x3a.sh', 'base/scripts/common.sh', 'base/scripts/stages-ch5.sh', 'base/scripts/stages-ch6.sh', 'base/x3b2-sources.list', 'base/build-x3b2.sh', 'base/scripts/in-chroot-x3b2.sh', 'base/scripts/stages-ch8c.sh', 'base/scripts/stages-ch8d.sh', 'base/build-x4a.sh', 'base/scripts/in-chroot-x4a.sh', 'base/scripts/stages-x4a.sh', 'base/scripts/fetch-extra-sources.sh', 'base/x4a-extra-sources.txt', 'base/build-x6a.sh', 'base/scripts/x6a-compile.sh', 'base/scripts/test-x6a.sh', 'base/build-x7a.sh', 'base/scripts/x7a-compile.sh', 'base/scripts/x7-fetch.sh', 'base/scripts/x7-layer.sh', 'base/x7a-sources.list', 'base/build-x7b.sh', 'base/scripts/x7b-compile.sh', 'base/scripts/test-x7.sh', 'base/scripts/x7-egl-test.c', 'base/x7b-sources.list') }}
+
+      - name: Restore the X4a result
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: out7/xlinos-x4a-rootfs.tar.zst
+          key: x4a-result-${{ hashFiles('base/upstream/**', 'base/x3a-sources.list', 'base/x3b1-sources.list', 'base/build-x3b1.sh', 'base/scripts/chroot-host.sh', 'base/scripts/chroot-common.sh', 'base/scripts/in-chroot-x3b1.sh', 'base/scripts/stages-ch7.sh', 'base/scripts/stages-ch8a.sh', 'base/scripts/stages-ch8b.sh', 'base/scripts/fetch-sources.sh', 'base/build-x3a.sh', 'base/scripts/common.sh', 'base/scripts/stages-ch5.sh', 'base/scripts/stages-ch6.sh', 'base/x3b2-sources.list', 'base/build-x3b2.sh', 'base/scripts/in-chroot-x3b2.sh', 'base/scripts/stages-ch8c.sh', 'base/scripts/stages-ch8d.sh', 'base/build-x4a.sh', 'base/scripts/in-chroot-x4a.sh', 'base/scripts/stages-x4a.sh', 'base/scripts/fetch-extra-sources.sh', 'base/x4a-extra-sources.txt') }}
+          fail-on-cache-miss: true
+
+      - name: Unpack the X4a result and add the screen libraries (X6a)
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends curl zstd
+          sudo mkdir -p "$LFS"
+          # /opt on the runner has a default access list that overrides the umask (all files writable by everyone)
+          sudo setfacl -b -k "$LFS"; sudo chmod 755 "$LFS"
+          zstd -dc out7/xlinos-x4a-rootfs.tar.zst | sudo tar -x -p --numeric-owner -C "$LFS"
+          sudo chown "$(id -u):$(id -g)" "$LFS"
+          rm -f out7/xlinos-x4a-rootfs.tar.zst
+          bash base/build-x6a.sh
+          df -h "$LFS"
+
+      - name: Restore the X7a layer
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: outx7a/x7a-layer.tar.zst
+          key: x7a-layer-${{ hashFiles('base/upstream/**', 'base/x3a-sources.list', 'base/x3b1-sources.list', 'base/build-x3b1.sh', 'base/scripts/chroot-host.sh', 'base/scripts/chroot-common.sh', 'base/scripts/in-chroot-x3b1.sh', 'base/scripts/stages-ch7.sh', 'base/scripts/stages-ch8a.sh', 'base/scripts/stages-ch8b.sh', 'base/scripts/fetch-sources.sh', 'base/build-x3a.sh', 'base/scripts/common.sh', 'base/scripts/stages-ch5.sh', 'base/scripts/stages-ch6.sh', 'base/x3b2-sources.list', 'base/build-x3b2.sh', 'base/scripts/in-chroot-x3b2.sh', 'base/scripts/stages-ch8c.sh', 'base/scripts/stages-ch8d.sh', 'base/build-x4a.sh', 'base/scripts/in-chroot-x4a.sh', 'base/scripts/stages-x4a.sh', 'base/scripts/fetch-extra-sources.sh', 'base/x4a-extra-sources.txt', 'base/build-x6a.sh', 'base/scripts/x6a-compile.sh', 'base/scripts/test-x6a.sh', 'base/build-x7a.sh', 'base/scripts/x7a-compile.sh', 'base/scripts/x7-fetch.sh', 'base/scripts/x7-layer.sh', 'base/x7a-sources.list') }}
+          fail-on-cache-miss: true
+
+      - name: Build X7b
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          zstd -dc outx7a/x7a-layer.tar.zst | sudo tar -x -p --numeric-owner -C "$LFS"
+          echo "x7a=complete" | sudo tee -a "$LFS/.xlinos-x3b/BUILD-INFO" >/dev/null
+          touch /tmp/x7-stamp; sleep 1
+          bash base/build-x7b.sh
+          mkdir -p outx7
+          { bash base/scripts/x7-layer.sh runtime outx7a/x7a-layer.tar.zst
+            bash base/scripts/x7-layer.sh files /tmp/x7-stamp; } | sort -u >/tmp/x7.list
+          bash base/scripts/x7-layer.sh pack /tmp/x7.list outx7/x7-layer.tar.zst
+
   x3b3:
     name: Image with the Xlin kernel, QEMU boot, U8 test
     needs: [x4a, x4b]
@@ -487,7 +592,7 @@ jobs:
 
   install:
     name: Install onto an empty disk and from the USB stick, boot in QEMU
-    needs: [x4a, x4b]
+    needs: [x4a, x4b, x7b]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -579,6 +684,18 @@ jobs:
         run: bash base/build-x6c.sh
       - name: Add the XlinOS logo for power on and off (X6d)
         run: bash base/build-x6d.sh
+
+      - name: Restore the graphics layer
+        uses: actions/cache/restore@v4
+        with:
+          path: outx7/x7-layer.tar.zst
+          key: x7-layer-${{ hashFiles('base/upstream/**', 'base/x3a-sources.list', 'base/x3b1-sources.list', 'base/build-x3b1.sh', 'base/scripts/chroot-host.sh', 'base/scripts/chroot-common.sh', 'base/scripts/in-chroot-x3b1.sh', 'base/scripts/stages-ch7.sh', 'base/scripts/stages-ch8a.sh', 'base/scripts/stages-ch8b.sh', 'base/scripts/fetch-sources.sh', 'base/build-x3a.sh', 'base/scripts/common.sh', 'base/scripts/stages-ch5.sh', 'base/scripts/stages-ch6.sh', 'base/x3b2-sources.list', 'base/build-x3b2.sh', 'base/scripts/in-chroot-x3b2.sh', 'base/scripts/stages-ch8c.sh', 'base/scripts/stages-ch8d.sh', 'base/build-x4a.sh', 'base/scripts/in-chroot-x4a.sh', 'base/scripts/stages-x4a.sh', 'base/scripts/fetch-extra-sources.sh', 'base/x4a-extra-sources.txt', 'base/build-x6a.sh', 'base/scripts/x6a-compile.sh', 'base/scripts/test-x6a.sh', 'base/build-x7a.sh', 'base/scripts/x7a-compile.sh', 'base/scripts/x7-fetch.sh', 'base/scripts/x7-layer.sh', 'base/x7a-sources.list', 'base/build-x7b.sh', 'base/scripts/x7b-compile.sh', 'base/scripts/test-x7.sh', 'base/scripts/x7-egl-test.c', 'base/x7b-sources.list') }}
+          fail-on-cache-miss: true
+
+      - name: Add the graphics drivers and test them (X7)
+        run: |
+          bash base/build-x7.sh outx7/x7-layer.tar.zst
+          rm -f outx7/x7-layer.tar.zst
 
       - name: List what carries extra rights in the base
         run: sudo python3 -I base/scripts/security-audit.py "$LFS"
