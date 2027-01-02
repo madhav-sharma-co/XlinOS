@@ -572,7 +572,7 @@ jobs:
       - name: Add the screen, keyboard and mouse libraries for the desktop (X6a)
         run: bash base/build-x6a.sh
 
-      - name: Add the text libraries, a font and the desktop's window manager (X6b)
+      - name: Add the text libraries, a font and XDE, the Xlin Desktop Environment (X6b)
         run: bash base/build-x6b.sh
 
       - name: Give sign-ins a session, by building systemd again with PAM (X6c)

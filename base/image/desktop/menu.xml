@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- XlinOS desktop: the menu opened by a right click on the desktop or with the Windows key and space. -->
+<!-- XDE, the Xlin Desktop Environment: the menu opened by a right click on the desktop or with the Windows key and space. -->
 <xlin_menu>
-  <menu id="root-menu" label="XlinOS">
-    <separator label="XlinOS" />
+  <menu id="root-menu" label="XDE">
+    <separator label="XDE" />
     <item label="Reload desktop"><action name="Reconfigure" /></item>
     <item label="Log out"><action name="Exit" /></item>
   </menu>

@@ -161,7 +161,8 @@ def settle_screen(monitor, quiet, limit):
 
 
 KEYS = {" ": "spc", "-": "minus", ">": "shift-dot", "&": "shift-7"}  # characters QEMU names differently
-MENU_COLOUR = bytes((0x1c, 0x22, 0x30))  # menu.items.bg.color of the XlinOS desktop
+MENU_COLOUR = bytes((0x1c, 0x22, 0x30))  # menu.items.bg.color of XDE
+BAR_COLOUR = bytes((0x15, 0x1a, 0x24))  # the status bar of xde-shell
 
 
 def press(monitor, key, wait=1.0):
@@ -169,8 +170,8 @@ def press(monitor, key, wait=1.0):
     time.sleep(wait)
 
 
-def menu_pixels(picture):
-    return sum(1 for i in range(0, len(picture) - 2, 3) if picture[i:i + 3] == MENU_COLOUR)
+def colour_pixels(picture, colour):
+    return sum(1 for i in range(0, len(picture) - 2, 3) if picture[i:i + 3] == colour)
 
 
 def save_png(monitor, path):
@@ -272,22 +273,24 @@ def main():
         out = shell(ser, "xlin prompt", "A2") or ""
         check("the SUR password typed on the keyboard works", ok and "!" in out.replace("xlin prompt", ""), repr(out[-200:]))
         # the desktop, started the way a person would: sign in on the screen and type its name
-        for line in (name, login_pw, "xlin-desktop -V >wm 2>&1"):
+        for line in (name, login_pw, "xde -V >wm 2>&1"):
             type_line(mon, line)
             settle_screen(mon, quiet=3, limit=60)
         time.sleep(10)
-        running = shell(ser, "pgrep -x xlin-desktop >/dev/null && echo up_$((2+3))", "D1") or ""
+        running = shell(ser, "pgrep -x xde >/dev/null && pgrep -x xde-shell >/dev/null && echo up_$((2+3))", "D1") or ""
         log = "" if "up_5" in running else (shell(ser, "tail -n 25 wm", "D2") or "")
-        check("the desktop starts on the screen", "up_5" in running, repr(log[-1500:]))
+        check("XDE starts on the screen, with its wallpaper and status bar", "up_5" in running, repr(log[-1500:]))
+        bar = colour_pixels(settle_screen(mon, quiet=3, limit=60), BAR_COLOUR)
+        check("the status bar is drawn on the screen", bar > 20000, "%d pixels of the bar colour" % bar)
         press(mon, "meta_l-spc", 3)
-        pixels = menu_pixels(settle_screen(mon, quiet=3, limit=60))
+        pixels = colour_pixels(settle_screen(mon, quiet=3, limit=60), MENU_COLOUR)
         save_png(mon, os.path.join(outdir, "desktop.png"))
         check("the XlinOS menu is drawn on the screen", pixels > 4000,
               "%d pixels of the menu colour" % pixels)
         for key in ("down", "down", "ret"):  # Log out is the second entry
             press(mon, key)
         time.sleep(5)
-        gone = shell(ser, "pgrep -x xlin-desktop >/dev/null || echo gone_$((3+4))", "D3") or ""
+        gone = shell(ser, "pgrep -x xde >/dev/null || pgrep -x xde-shell >/dev/null || echo gone_$((3+4))", "D3") or ""
         check("Log out in the menu closes the desktop", "up_5" in running and "gone_7" in gone, repr(gone[-200:]))
         ser.sendall(b"xlin system shutdown\n")
         try:

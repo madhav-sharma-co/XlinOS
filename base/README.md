@@ -173,7 +173,7 @@ CI builds the base under `/opt`, where the runner's default access list overrode
 
 ## X6b specifics (desktop: text and windows)
 
-`build-x6b.sh` adds libxml2, glib, libpng, freetype, fontconfig, fribidi, harfbuzz, cairo, pango, the DejaVu fonts and the window manager: labwc, installed as `xlin-desktop` with its configuration folder and shown names changed (notice under `/usr/share/licenses/xlin-desktop`). XlinOS's settings are in `image/desktop`, installed to `/etc/xdg/xlin-desktop`. Start it on the console with `xlin-desktop`; Windows key and space, or a right click, opens the menu. `boot-screen.py` starts it on a virtual screen and keeps a picture (`desktop.png`). There is no status bar, run bar, wallpaper, graphical program or graphical login yet.
+`build-x6b.sh` adds libxml2, glib, libpng, freetype, fontconfig, fribidi, harfbuzz, cairo, pango, the DejaVu fonts and XDE, the Xlin Desktop Environment. Its window manager is labwc, installed as `xde` with its configuration folder and shown names changed (notice under `/usr/share/licenses/xde`); the wallpaper and status bar are XlinOS's own program, `desktop/xde-shell` (MIT OR Apache-2.0). Settings are in `image/desktop`, installed to `/etc/xdg/xde`. Start it on the console with `xde`; Windows key and space, or a right click, opens the menu. `boot-screen.py` starts it on a virtual screen and keeps a picture (`desktop.png`). There is no run bar, graphical program or graphical login yet, and the clock shows UTC until a time zone can be set.
 
 ## X6c specifics (login sessions)
 
