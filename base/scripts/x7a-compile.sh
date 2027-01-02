@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-FileCopyrightText: 2026 Axion Co.
 # SPDX-License-Identifier: GPL-3.0-or-later
-# X11 client libraries, CMake, LLVM and Clang, and the SPIR-V tools (step X7a). Runs inside the build chroot:
+# X11 client libraries, CMake, the SPIR-V tools, and LLVM with Clang (step X7a). Runs inside the build chroot:
 #   x7a-compile.sh SRC     (SRC/NAME holds the unpacked source of NAME)
 # The choices follow Beyond Linux From Scratch.
 set -euo pipefail
@@ -19,7 +19,8 @@ for name in xorgproto libxau libxdmcp xcb-proto libxcb xtrans libx11 libxext lib
     libxrender libxrandr libxcursor libxi libxtst libxdamage libxcomposite libxinerama libxshmfence libxxf86vm \
     libxkbfile xcb-util xcb-util-image xcb-util-keysyms xcb-util-renderutil xcb-util-wm xcb-util-cursor; do
   echo "== X7A: $name"
-  (cd "$src/$name" && ./configure --prefix=/usr --sysconfdir=/etc --localstatedir=/var --disable-static \
+  # some of these are older than C23, which this compiler would otherwise assume
+  (cd "$src/$name" && CFLAGS="-g -O2 -std=gnu17" ./configure --prefix=/usr --sysconfdir=/etc --localstatedir=/var --disable-static \
      --docdir="/usr/share/doc/$name" >configure.out || { cat configure.out; exit 1; }
    make -j"$jobs" >make.out || { tail -n 60 make.out; exit 1; }
    make install >install.out || { tail -n 60 install.out; exit 1; })
@@ -52,6 +53,13 @@ cm() {  # cm NAME SOURCE-SUBDIR [cmake options]: configure, build and install wi
   ninja -C "$src/$name/build" install
 }
 
+cm spirv-headers .
+keep_licences spirv-headers
+cm spirv-tools . -DSPIRV-Headers_SOURCE_DIR=/usr -DSPIRV_WERROR=OFF -DBUILD_SHARED_LIBS=ON \
+  -DSPIRV_TOOLS_BUILD_STATIC=OFF -DSPIRV_SKIP_TESTS=ON
+keep_licences spirv-tools
+
+# LLVM last: it takes longest, and a failure after it would throw its build away
 # one shared LLVM library and one shared Clang library; code generation for this processor family only
 cm llvm llvm -DLLVM_ENABLE_PROJECTS=clang -DLLVM_TARGETS_TO_BUILD=X86 -DLLVM_BUILD_LLVM_DYLIB=ON \
   -DLLVM_LINK_LLVM_DYLIB=ON -DCLANG_LINK_CLANG_DYLIB=ON -DLLVM_ENABLE_RTTI=ON -DLLVM_ENABLE_LIBXML2=OFF \
@@ -61,18 +69,9 @@ for part in llvm clang; do
   install -Dm644 "$src/llvm/$part/LICENSE.TXT" "/usr/share/licenses/llvm/$part-LICENSE.TXT"
 done
 rm -rf "$src/llvm/build"
-
-cm spirv-headers .
-keep_licences spirv-headers
-cm spirv-tools . -DSPIRV-Headers_SOURCE_DIR=/usr -DSPIRV_WERROR=OFF -DBUILD_SHARED_LIBS=ON \
-  -DSPIRV_TOOLS_BUILD_STATIC=OFF -DSPIRV_SKIP_TESTS=ON
-keep_licences spirv-tools
-cm spirv-llvm-translator . -DBUILD_SHARED_LIBS=ON -DLLVM_EXTERNAL_SPIRV_HEADERS_SOURCE_DIR=/usr \
-  -DLLVM_INCLUDE_TESTS=OFF
-install -Dm644 "$src/spirv-llvm-translator/LICENSE.TXT" /usr/share/licenses/spirv-llvm-translator/LICENSE.TXT
 ldconfig
 
 clang --version
 cmake --version
-pkg-config --exists x11 xcb-dri3 xshmfence SPIRV-Tools LLVMSPIRVLib
+pkg-config --exists x11 xcb-dri3 xshmfence SPIRV-Tools
 echo "X7A: build tools installed"
