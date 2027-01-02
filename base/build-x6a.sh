@@ -24,6 +24,11 @@ get() {  # get NAME SHA512-or-SHA256 PATH: download, check, unpack into $LFS/bui
   sudo install -d "$LFS/build/x6a/$1"
   sudo tar -xf "$file" -C "$LFS/build/x6a/$1" --strip-components=1 --no-same-owner
 }
+# The hardware name lists come with X4h. A graphics build (X7) runs this step straight after X4a, without them.
+if ! sudo test -s "$LFS/usr/share/hwdata/pnp.ids"; then
+  get hwdata 0b0508d1f17014aeb216f1cab9216f1377fd7c211ac94e0498c234e1e4a468d5 main/h/hwdata/hwdata_0.411.orig.tar.gz
+  sudo install -Dm644 "$LFS/build/x6a/hwdata/pnp.ids" "$LFS/usr/share/hwdata/pnp.ids"
+fi
 get wayland 50861b0c40cedec5f31b49ff1e99fc135a299fa4a8e2ff50ff4bac3f42e2f3f7be38271929fd2f6e58d83d5df516f643946ceba7937cc199581487c082c7ec31 main/w/wayland/wayland_1.26.0.orig.tar.xz
 get wayland-protocols c6f58586c4e3046fb545f31959eb662426ddf94cab627a136bec905c3a1c75087ed2850d49e44964241a9158a3559ad02607647a19fb5f1c1fb254160b04806c main/w/wayland-protocols/wayland-protocols_1.49.orig.tar.xz
 get libdisplay-info a8ff3a916d82c928dec5e01a1f4026001043b84c4943c6fedfa32f7d5a028b5e8371e84ed8b8132c304af4101583c287b16d58471d22a52fdb9c1284f4fb01f7 main/libd/libdisplay-info/libdisplay-info_0.3.0.orig.tar.bz2
